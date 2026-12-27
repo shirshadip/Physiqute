@@ -41,7 +41,7 @@ function SliderRow({
     <div className="space-y-1">
       <div className="flex items-center justify-between text-[11px]">
         <span className="text-[var(--fg-muted)]">{label}</span>
-        <span className="font-mono font-semibold text-[var(--fg)]">
+        <span className="font-mono tabular-nums font-semibold text-[var(--fg)] shrink-0">
           {value.toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0)}
           {unit ? ` ${unit}` : ""}
         </span>

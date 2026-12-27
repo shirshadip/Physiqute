@@ -16,6 +16,13 @@
       items: [
         { title: "Overview", path: "docs/architecture/overview.md" },
         { title: "3D Scene & Environments", path: "docs/architecture/3d-scene-and-environment-architecture.md" },
+        { title: "Physics Engine (Unified)", path: "docs/architecture/physics-engine-architecture.md" },
+        { title: "3D Viewport (R3F)", path: "docs/architecture/3d-viewport.md" },
+        { title: "Rapier 3D Integration", path: "docs/architecture/rapier-integration.md" },
+        { title: "Graphing Studio (/graphing)", path: "docs/architecture/graphing-studio.md" },
+        { title: "Physics Adapters", path: "docs/architecture/physics-adapters.md" },
+        { title: "Environment System", path: "docs/architecture/environment-system.md" },
+        { title: "Simulation Data Flow", path: "docs/architecture/simulation-data-flow.md" },
         { title: "System Architecture", path: "docs/architecture/system-architecture.md" },
         { title: "Frontend Architecture", path: "docs/architecture/frontend-architecture.md" },
         { title: "Backend Architecture", path: "docs/architecture/backend-architecture.md" },
@@ -46,6 +53,8 @@
         { title: "Coding Conventions", path: "docs/engineering/coding-conventions.md" },
         { title: "Testing Strategy", path: "docs/engineering/testing-strategy.md" },
         { title: "Performance Strategy", path: "docs/engineering/performance-strategy.md" },
+        { title: "Performance Optimization", path: "docs/engineering/performance-optimization.md" },
+        { title: "Integration Decisions", path: "docs/engineering/integration-decisions.md" },
         { title: "Security", path: "docs/engineering/security.md" },
       ],
     },
@@ -58,6 +67,8 @@
         { title: "Symbolic Mathematics", path: "docs/scientific/symbolic-mathematics.md" },
         { title: "Units & Dimensions", path: "docs/scientific/units-and-dimensional-analysis.md" },
         { title: "Scientific Validation", path: "docs/scientific/scientific-validation.md" },
+        { title: "Physics Validation Matrix", path: "docs/scientific/physics-validation.md" },
+        { title: "Fluid Simulation", path: "docs/scientific/fluid-simulation.md" },
       ],
     },
     {
@@ -78,6 +89,18 @@
         { title: "Deployment", path: "docs/infrastructure/deployment.md" },
         { title: "Database Operations", path: "docs/infrastructure/database-operations.md" },
         { title: "Monitoring", path: "docs/infrastructure/monitoring.md" },
+      ],
+    },
+    {
+      title: "Research & Audits",
+      open: false,
+      items: [
+        { title: "Repository Analysis", path: "docs/research/repository-analysis.md" },
+        { title: "Algorithm Comparison", path: "docs/research/algorithm-comparison.md" },
+        { title: "Mathematical Improvements", path: "docs/research/mathematical-improvements.md" },
+        { title: "Benchmark Results", path: "docs/research/benchmark-results.md" },
+        { title: "License Audit", path: "docs/research/license-audit.md" },
+        { title: "Graphing Repos Audit", path: "docs/research/graphing-repos-audit.md" },
       ],
     },
     {
@@ -103,6 +126,8 @@
   const breadcrumb = document.getElementById("breadcrumb");
   const pager = document.getElementById("pager");
   const toc = document.getElementById("toc");
+  const mobileToc = document.getElementById("mobileToc");
+  const mobileTocDetails = document.getElementById("mobileTocDetails");
 
   let currentPath = "README.md";
   let lastRawText = "";
@@ -157,6 +182,7 @@
   function setMenuOpen(open) {
     sidebar.classList.toggle("open", open);
     backdrop.hidden = !open;
+    document.body.classList.toggle("drawer-open", open);
     menuToggle.setAttribute("aria-expanded", String(open));
   }
 
@@ -262,11 +288,15 @@
 
   function buildToc() {
     toc.innerHTML = "";
+    if (mobileToc) mobileToc.innerHTML = "";
     const headings = docContent.querySelectorAll("h2, h3");
     if (!headings.length) {
-      toc.innerHTML = `<span style="font-size:0.8rem;color:var(--text-muted)">No subheadings</span>`;
+      const empty = `<span style="font-size:0.8rem;color:var(--text-muted)">No subheadings</span>`;
+      toc.innerHTML = empty;
+      if (mobileTocDetails) mobileTocDetails.style.display = "none";
       return;
     }
+    if (mobileTocDetails) mobileTocDetails.style.display = "";
     headings.forEach((h) => {
       if (!h.id) h.id = slugify(h.textContent);
       const a = document.createElement("a");
@@ -274,6 +304,13 @@
       a.textContent = h.textContent;
       if (h.tagName === "H3") a.className = "toc-h3";
       toc.appendChild(a);
+      if (mobileToc) {
+        const ma = a.cloneNode(true);
+        ma.addEventListener("click", () => {
+          if (mobileTocDetails) mobileTocDetails.open = false;
+        });
+        mobileToc.appendChild(ma);
+      }
     });
   }
 
@@ -385,6 +422,12 @@
     setMenuOpen(!sidebar.classList.contains("open"));
   });
   backdrop.addEventListener("click", () => setMenuOpen(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setMenuOpen(false);
+  });
+  document.querySelectorAll(".mobile-quick-links a").forEach((link) => {
+    link.addEventListener("click", () => setMenuOpen(false));
+  });
   navSearch.addEventListener("input", (e) => renderNav(e.target.value));
   themeToggle.addEventListener("click", async () => {
     applyTheme(getTheme() === "dark" ? "light" : "dark");

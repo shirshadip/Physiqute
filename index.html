@@ -2,7 +2,8 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1117" />
   <title>Physiqute — Architecture &amp; Technical Documentation</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="apple-touch-icon" href="assets/logo.png" />
@@ -44,6 +45,12 @@
 
   <div class="layout">
     <aside id="sidebar" class="sidebar" aria-label="Documentation navigation">
+      <div class="mobile-quick-links" aria-label="Quick links">
+        <a href="#/docs/README.md">Docs</a>
+        <a href="#/docs/decisions/README.md">ADRs</a>
+        <a href="#/CONTRIBUTING.md">Contributing</a>
+        <a href="#/LICENSE">MIT</a>
+      </div>
       <div class="search-wrap">
         <input id="navSearch" type="search" placeholder="Filter docs..." aria-label="Filter documentation" autocomplete="off" />
       </div>
@@ -52,6 +59,10 @@
 
     <main class="content-wrap">
       <div class="breadcrumb" id="breadcrumb"></div>
+      <details id="mobileTocDetails" class="mobile-toc">
+        <summary>On this page</summary>
+        <nav id="mobileToc" class="toc"></nav>
+      </details>
       <article id="docContent" class="markdown-body">
         <p class="loading">Loading documentation…</p>
       </article>

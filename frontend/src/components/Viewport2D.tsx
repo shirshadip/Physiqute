@@ -1,15 +1,13 @@
 "use client";
 
-import React, { useRef, useState } from "react";
-import { getWedgeGeometry } from "@/lib/engine-2d";
+import React, { useEffect, useRef, useState } from "react";
+import { getHalfExtents, getWedgeGeometry } from "@/lib/engine-2d";
 import type {
-  EnvironmentRegion,
   ExperimentScene,
   ForceBreakdown,
-  PhysicalField,
-  PhysicalObject,
   SelectedEntity,
   TrailPoint,
+  Vec3,
 } from "@/lib/scene-types";
 
 export interface OverlayFlags {
@@ -22,46 +20,50 @@ export interface OverlayFlags {
 }
 
 interface Viewport2DProps {
-  scene: ExperimentScene;
-  forcesByObject: Record<string, ForceBreakdown>;
-  trailsByObject: Record<string, TrailPoint[]>;
+  sceneRef: React.MutableRefObject<ExperimentScene>;
+  forcesRef: React.MutableRefObject<Record<string, ForceBreakdown>>;
+  trailsRef: React.MutableRefObject<Record<string, TrailPoint[]>>;
+  timeRef: React.MutableRefObject<number>;
   selected: SelectedEntity | null;
   overlays: OverlayFlags;
-  time: number;
-  isPlaying: boolean;
+  darkMode: boolean;
   onSelect: (entity: SelectedEntity | null) => void;
   onMoveObject: (id: string, x: number, y: number) => void;
   onMoveEnvironment: (id: string, x: number, y: number) => void;
   onMoveAnchor: (constraintId: string, x: number, y: number) => void;
+  onDragObjectChange: (objectId: string | null) => void;
 }
 
-function VectorArrow({
-  x1,
-  y1,
-  vx,
-  vy,
-  scale,
-  color,
-  label,
-  showLabel,
-  dashed = false,
-}: {
-  x1: number;
-  y1: number;
-  vx: number;
-  vy: number;
-  scale: number;
-  color: string;
-  label: string;
-  showLabel: boolean;
-  dashed?: boolean;
-}) {
-  const dx = vx * scale;
-  const dy = -vy * scale; // world +Y is up, SVG +Y is down
-  const rawLen = Math.hypot(dx, dy);
-  if (rawLen < 5) return null;
-  const clamped = Math.min(115, rawLen);
-  const k = clamped / rawLen;
+function safe(v: number, fallback = 0): number {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function lerpVec(prev: Vec3, next: Vec3, alpha: number): Vec3 {
+  return {
+    x: safe(prev.x) + (safe(next.x) - safe(prev.x)) * alpha,
+    y: safe(prev.y) + (safe(next.y) - safe(prev.y)) * alpha,
+    z: 0,
+  };
+}
+
+function drawArrow(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  vx: number,
+  vy: number,
+  scale: number,
+  color: string,
+  label: string,
+  showLabel: boolean,
+  dashed = false
+) {
+  const dx = safe(vx) * scale;
+  const dy = -safe(vy) * scale;
+  const len = Math.hypot(dx, dy);
+  if (len < 6) return;
+  const clamped = Math.min(115, len);
+  const k = clamped / len;
   const cdx = dx * k;
   const cdy = dy * k;
   const x2 = x1 + cdx;
@@ -71,628 +73,848 @@ function VectorArrow({
   const head = 8;
   const px = -uy * 4.2;
   const py = ux * 4.2;
-  const ax = x2 - ux * head;
-  const ay = y2 - uy * head;
 
-  return (
-    <g pointerEvents="none">
-      <line
-        x1={x1}
-        y1={y1}
-        x2={ax}
-        y2={ay}
-        stroke={color}
-        strokeWidth="2.3"
-        strokeLinecap="round"
-        strokeDasharray={dashed ? "4 3" : undefined}
-      />
-      <polygon
-        points={`${x2},${y2} ${ax + px},${ay + py} ${ax - px},${ay - py}`}
-        fill={color}
-      />
-      {showLabel && (
-        <text
-          x={x2 + ux * 11}
-          y={y2 + uy * 11 + 3.5}
-          fill={color}
-          fontSize="10.5"
-          fontWeight="600"
-          fontFamily="var(--font-mono), monospace"
-          textAnchor="middle"
-        >
-          {label}
-        </text>
-      )}
-    </g>
-  );
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = "round";
+  if (dashed) ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2 - ux * head, y2 - uy * head);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - ux * head + px, y2 - uy * head + py);
+  ctx.lineTo(x2 - ux * head - px, y2 - uy * head - py);
+  ctx.closePath();
+  ctx.fill();
+
+  if (showLabel) {
+    ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x2 + ux * 12, y2 + uy * 12);
+  }
+  ctx.restore();
 }
 
 export function Viewport2D({
-  scene,
-  forcesByObject,
-  trailsByObject,
+  sceneRef,
+  forcesRef,
+  trailsRef,
+  timeRef,
   selected,
   overlays,
-  time,
-  isPlaying,
+  darkMode,
   onSelect,
   onMoveObject,
   onMoveEnvironment,
   onMoveAnchor,
+  onDragObjectChange,
 }: Viewport2DProps) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const [cam, setCam] = useState({ cx: 0, cy: 3.3, ppm: 62 });
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [zoomPct, setZoomPct] = useState(100);
+
+  const camRef = useRef({ cx: 0, cy: 3.3, ppm: 64 });
+  const selectedRef = useRef(selected);
+  const overlaysRef = useRef(overlays);
+  const darkRef = useRef(darkMode);
+  const smoothedForcesRef = useRef<Record<string, Record<string, Vec3>>>({});
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+  useEffect(() => {
+    overlaysRef.current = overlays;
+  }, [overlays]);
+  useEffect(() => {
+    darkRef.current = darkMode;
+  }, [darkMode]);
+
   const dragRef = useRef<
     | null
     | {
         mode: "pan" | "object" | "environment" | "anchor";
         id?: string;
-        startX: number;
-        startY: number;
+        startClientX: number;
+        startClientY: number;
+        startWX: number;
+        startWY: number;
         origX: number;
         origY: number;
       }
   >(null);
 
-  const viewW = 1000;
-  const viewH = 560;
-
-  const toScreen = (wx: number, wy: number) => ({
-    sx: viewW / 2 + (wx - cam.cx) * cam.ppm,
-    sy: viewH / 2 - (wy - cam.cy) * cam.ppm,
-  });
-
-  const clientToWorld = (clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    if (!svg) return { wx: 0, wy: 0 };
-    const rect = svg.getBoundingClientRect();
-    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * viewW;
-    const sy = ((clientY - rect.top) / Math.max(1, rect.height)) * viewH;
+  const screenToWorld = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { wx: 0, wy: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const c = camRef.current;
     return {
-      wx: cam.cx + (sx - viewW / 2) / cam.ppm,
-      wy: cam.cy - (sy - viewH / 2) / cam.ppm,
+      wx: c.cx + (sx - rect.width / 2) / c.ppm,
+      wy: c.cy - (sy - rect.height / 2) / c.ppm,
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+  // Dedicated 60–120 FPS HiDPI canvas draw loop — ZERO React re-renders!
+  useEffect(() => {
+    let rafId = 0;
+
+    const resizeIfNeeded = (canvas: HTMLCanvasElement, wrap: HTMLDivElement) => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.floor(wrap.clientWidth));
+      const h = Math.max(1, Math.floor(wrap.clientHeight));
+      const targetW = Math.floor(w * dpr);
+      const targetH = Math.floor(h * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      return { w, h, dpr };
+    };
+
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const wrap = wrapRef.current;
+      if (!canvas || !wrap) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      const { w, h, dpr } = resizeIfNeeded(canvas, wrap);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const scene = sceneRef.current;
+      const forces = forcesRef.current;
+      const trails = trailsRef.current;
+      const ov = overlaysRef.current;
+      const sel = selectedRef.current;
+      const isDark = darkRef.current;
+      const cam = camRef.current;
+      const simT = timeRef.current;
+
+      const toSX = (wx: number) => w / 2 + (safe(wx) - cam.cx) * cam.ppm;
+      const toSY = (wy: number) => h / 2 - (safe(wy) - cam.cy) * cam.ppm;
+
+      // Palette
+      const bg = isDark ? "#0a101d" : "#f9fbff";
+      const gridMajor = isDark ? "#1c2840" : "#dde5f0";
+      const gridMinor = isDark ? "#121b2e" : "#eef2f8";
+      const fgText = isDark ? "#e8eef9" : "#111827";
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 1. Grid & SI Axes
+      if (ov.grid) {
+        const minWX = Math.floor(cam.cx - w / (2 * cam.ppm)) - 1;
+        const maxWX = Math.ceil(cam.cx + w / (2 * cam.ppm)) + 1;
+        const minWY = Math.floor(cam.cy - h / (2 * cam.ppm)) - 1;
+        const maxWY = Math.ceil(cam.cy + h / (2 * cam.ppm)) + 1;
+
+        ctx.lineWidth = 0.7;
+        ctx.strokeStyle = gridMinor;
+        ctx.beginPath();
+        for (let x = minWX; x <= maxWX; x++) {
+          const sx = toSX(x + 0.5);
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, h);
+        }
+        for (let y = minWY; y <= maxWY; y++) {
+          const sy = toSY(y + 0.5);
+          ctx.moveTo(0, sy);
+          ctx.lineTo(w, sy);
+        }
+        ctx.stroke();
+
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = gridMajor;
+        ctx.beginPath();
+        for (let x = minWX; x <= maxWX; x++) {
+          if (x === 0) continue;
+          const sx = toSX(x);
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, h);
+        }
+        for (let y = minWY; y <= maxWY; y++) {
+          if (y === scene.floorY) continue;
+          const sy = toSY(y);
+          ctx.moveTo(0, sy);
+          ctx.lineTo(w, sy);
+        }
+        ctx.stroke();
+
+        // Y-axis (green)
+        ctx.strokeStyle = "rgba(34,197,94,0.45)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(toSX(0), 0);
+        ctx.lineTo(toSX(0), h);
+        ctx.stroke();
+
+        // Floor / X-axis (red)
+        ctx.strokeStyle = "rgba(239,68,68,0.75)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(0, toSY(scene.floorY));
+        ctx.lineTo(w, toSY(scene.floorY));
+        ctx.stroke();
+      }
+
+      // 2. Environment Regions (back-to-front by priority)
+      if (ov.regions) {
+        const sortedEnvs = [...scene.environments].sort((a, b) => a.priority - b.priority);
+        for (const env of sortedEnvs) {
+          if (!env.visible) continue;
+          const isSel = sel?.kind === "environment" && sel.id === env.id;
+          const sx = toSX(env.center.x - env.size.x / 2);
+          const sy = toSY(env.center.y + env.size.y / 2);
+          const rw = env.size.x * cam.ppm;
+          const rh = env.size.y * cam.ppm;
+
+          ctx.save();
+          ctx.fillStyle = env.properties.color;
+          ctx.globalAlpha = env.properties.opacity;
+          ctx.beginPath();
+          ctx.roundRect(sx, sy, rw, rh, env.kind === "water" ? 4 : 8);
+          ctx.fill();
+
+          // Soft feathered dashed edge indicates non-solid region
+          ctx.globalAlpha = isSel ? 0.95 : 0.55;
+          ctx.strokeStyle = isSel ? (isDark ? "#ffffff" : "#0f172a") : env.properties.color;
+          ctx.lineWidth = isSel ? 2.2 : 1.2;
+          if (env.kind === "vacuum" || env.kind === "air" || env.kind === "wind") {
+            ctx.setLineDash(env.kind === "vacuum" ? [7, 5] : [5, 5]);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Water smooth surface wave line
+          if (env.kind === "water") {
+            ctx.globalAlpha = 0.9;
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            for (let i = 0; i <= 32; i++) {
+              const t = i / 32;
+              const wx = sx + t * rw;
+              const wy = sy + Math.sin(t * Math.PI * 6 + simT * 3.0) * 1.8;
+              if (i === 0) ctx.moveTo(wx, wy);
+              else ctx.lineTo(wx, wy);
+            }
+            ctx.stroke();
+          }
+
+          // Smooth continuous wind streamlines (visual only — NOT CFD!)
+          if (env.kind === "wind" && ov.fields) {
+            const wxV = env.properties.windVelocity.x;
+            const wyV = env.properties.windVelocity.y;
+            const wSpeed = Math.hypot(wxV, wyV);
+            if (wSpeed > 0.2) {
+              const ux = wxV / wSpeed;
+              const uy = -wyV / wSpeed;
+              const rows = 5;
+              const cols = 4;
+              ctx.globalAlpha = 0.55;
+              ctx.strokeStyle = env.properties.color;
+              ctx.fillStyle = env.properties.color;
+              ctx.lineWidth = 1.6;
+              ctx.lineCap = "round";
+              const drift = simT * Math.min(3.5, Math.max(0.7, wSpeed * 0.28));
+              for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                  const u = (((c / cols + drift * Math.sign(wxV || 1)) % 1) + 1) % 1;
+                  const v = (r + 0.5) / rows;
+                  const px = sx + u * rw;
+                  const py = sy + v * rh;
+                  // Fade cleanly near edges so streamlines appear/disappear softly
+                  const edgeFade = Math.sin(u * Math.PI);
+                  ctx.globalAlpha = 0.65 * edgeFade;
+                  const seg = 30;
+                  ctx.beginPath();
+                  ctx.moveTo(px - ux * seg * 0.5, py - uy * seg * 0.5);
+                  ctx.lineTo(px + ux * seg * 0.5, py + uy * seg * 0.5);
+                  ctx.stroke();
+                  ctx.beginPath();
+                  ctx.arc(px + ux * seg * 0.5, py + uy * seg * 0.5, 1.9, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+            }
+          }
+
+          // Smooth rising thermal wisps
+          if (env.kind === "thermal" && ov.fields) {
+            ctx.globalAlpha = 0.45;
+            ctx.strokeStyle = "#f97316";
+            ctx.lineWidth = 1.5;
+            for (let i = 0; i < 4; i++) {
+              const hx = sx + ((i + 0.5) / 4) * rw;
+              const lift = (simT * 26 + i * 17) % Math.max(40, rh - 24);
+              const hy = sy + rh - 14 - lift;
+              ctx.beginPath();
+              ctx.moveTo(hx, hy);
+              ctx.quadraticCurveTo(hx - 6, hy - 12, hx, hy - 24);
+              ctx.quadraticCurveTo(hx + 6, hy - 36, hx, hy - 48);
+              ctx.stroke();
+            }
+          }
+
+          // Region label
+          if (ov.labels) {
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = env.properties.color;
+            ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            const suffix =
+              env.kind === "air" || env.kind === "water"
+                ? ` (ρ=${env.properties.density})`
+                : env.kind === "wind"
+                  ? ` (v=${env.properties.windVelocity.x.toFixed(1)}, ${env.properties.windVelocity.y.toFixed(1)} m/s)`
+                  : env.kind === "thermal"
+                    ? ` (${env.properties.temperature.toFixed(0)} K)`
+                    : env.kind === "vacuum"
+                      ? " (Zero drag)"
+                      : "";
+            ctx.fillText(`${env.name}${suffix}`, sx + 8, sy + 6);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // 3. Physical Fields
+      if (ov.fields) {
+        for (const field of scene.fields) {
+          if (!field.visible || !field.enabled) continue;
+          const isSel = sel?.kind === "field" && sel.id === field.id;
+          const sx = toSX(field.center.x - field.size.x / 2);
+          const sy = toSY(field.center.y + field.size.y / 2);
+          const fw = field.size.x * cam.ppm;
+          const fh = field.size.y * cam.ppm;
+
+          ctx.save();
+          if (!field.isGlobal) {
+            ctx.strokeStyle = field.color;
+            ctx.globalAlpha = isSel ? 0.95 : 0.5;
+            ctx.lineWidth = isSel ? 2 : 1;
+            ctx.setLineDash([3, 4]);
+            ctx.strokeRect(sx, sy, fw, fh);
+            ctx.setLineDash([]);
+          }
+
+          const cols = field.isGlobal ? 6 : 4;
+          const rows = 3;
+
+          if (field.kind === "magnetic") {
+            ctx.globalAlpha = 0.55;
+            ctx.strokeStyle = field.color;
+            ctx.fillStyle = field.color;
+            ctx.lineWidth = 1.25;
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const x = sx + ((c + 0.5) / cols) * fw;
+                const y = sy + ((r + 0.5) / rows) * fh;
+                ctx.beginPath();
+                ctx.arc(x, y, 7, 0, Math.PI * 2);
+                ctx.stroke();
+                if (field.vector.z >= 0) {
+                  ctx.beginPath();
+                  ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+                  ctx.fill();
+                } else {
+                  ctx.beginPath();
+                  ctx.moveTo(x - 3.5, y - 3.5);
+                  ctx.lineTo(x + 3.5, y + 3.5);
+                  ctx.moveTo(x + 3.5, y - 3.5);
+                  ctx.lineTo(x - 3.5, y + 3.5);
+                  ctx.stroke();
+                }
+              }
+            }
+          } else {
+            const mag = Math.hypot(field.vector.x, field.vector.y);
+            if (mag > 0.05) {
+              const ux = field.vector.x / mag;
+              const uy = -field.vector.y / mag;
+              const len = 22;
+              ctx.globalAlpha = 0.28;
+              ctx.strokeStyle = field.color;
+              ctx.fillStyle = field.color;
+              ctx.lineWidth = 1.4;
+              for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                  const x = sx + ((c + 0.5) / cols) * fw;
+                  const y = sy + ((r + 0.5) / rows) * fh;
+                  const x2 = x + ux * len;
+                  const y2 = y + uy * len;
+                  const px = -uy * 3;
+                  const py = ux * 3;
+                  ctx.beginPath();
+                  ctx.moveTo(x, y);
+                  ctx.lineTo(x2, y2);
+                  ctx.stroke();
+                  ctx.beginPath();
+                  ctx.moveTo(x2, y2);
+                  ctx.lineTo(x2 - ux * 6 + px, y2 - uy * 6 + py);
+                  ctx.lineTo(x2 - ux * 6 - px, y2 - uy * 6 - py);
+                  ctx.closePath();
+                  ctx.fill();
+                }
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      // 4. Motion Trails (smooth anti-aliased fading strokes)
+      if (ov.trails) {
+        for (const obj of scene.objects) {
+          const pts = trails[obj.id];
+          if (!pts || pts.length < 2) continue;
+          ctx.save();
+          ctx.strokeStyle = obj.material.color;
+          ctx.lineWidth = 2;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.globalAlpha = 0.55;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(toSX(pts[0].x), toSY(pts[0].y));
+          for (let i = 1; i < pts.length; i++) {
+            ctx.lineTo(toSX(pts[i].x), toSY(pts[i].y));
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // 5. Spring Constraints
+      for (const cst of scene.constraints) {
+        if (!cst.visible) continue;
+        const target = scene.objects.find((o) => o.id === cst.targetObjectId);
+        if (!target) continue;
+        const ax = toSX(cst.anchor.x);
+        const ay = toSY(cst.anchor.y);
+        const bx = toSX(target.physics.position.x);
+        const by = toSY(target.physics.position.y);
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.max(10, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+        const coils = 12;
+
+        ctx.save();
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        for (let i = 1; i < coils; i++) {
+          const t = i / coils;
+          const amp = i % 2 === 0 ? 11 : -11;
+          ctx.lineTo(ax + dx * t + nx * amp, ay + dy * t + ny * amp);
+        }
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        ctx.fillStyle = "#a855f7";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. Physical Objects + Smooth Force Vectors
+      for (const obj of scene.objects) {
+        if (!obj.visible) continue;
+        const isSel = sel?.kind === "object" && sel.id === obj.id;
+
+        if (obj.geometry === "wedge") {
+          const wg = getWedgeGeometry(obj);
+          ctx.save();
+          ctx.fillStyle = obj.material.color;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(toSX(wg.xL), toSY(wg.yBot));
+          ctx.lineTo(toSX(wg.xR), toSY(wg.yBot));
+          ctx.lineTo(toSX(wg.xL), toSY(wg.yTop));
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = isSel ? "#38bdf8" : "#94a3b8";
+          ctx.lineWidth = isSel ? 2.6 : 1.8;
+          ctx.stroke();
+          if (ov.labels) {
+            ctx.fillStyle = "#38bdf8";
+            ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+            ctx.fillText(`θ=${wg.angleDeg.toFixed(0)}°`, toSX(wg.xR) - 44, toSY(wg.yBot) - 10);
+          }
+          ctx.restore();
+          continue;
+        }
+
+        const ext = getHalfExtents(obj);
+        const sx = toSX(obj.physics.position.x);
+        const sy = toSY(obj.physics.position.y);
+        const rPx = ext.r * cam.ppm;
+        const wPx = ext.hx * 2 * cam.ppm;
+        const hPx = ext.hy * 2 * cam.ppm;
+        const rotRad = (-safe(obj.physics.rotationDeg.z) * Math.PI) / 180;
+
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(rotRad);
+        ctx.fillStyle = obj.material.color;
+        ctx.strokeStyle = isSel ? (isDark ? "#ffffff" : "#0f172a") : "rgba(255,255,255,0.45)";
+        ctx.lineWidth = isSel ? 2.5 : 1.4;
+
+        if (obj.geometry === "sphere" || obj.geometry === "charge") {
+          ctx.beginPath();
+          ctx.arc(0, 0, rPx, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          if (obj.geometry === "sphere") {
+            ctx.fillStyle = "rgba(255,255,255,0.32)";
+            ctx.beginPath();
+            ctx.arc(-rPx * 0.28, -rPx * 0.28, rPx * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "800 14px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(obj.physics.charge >= 0 ? "+" : "−", 0, 1);
+          }
+        } else if (obj.geometry === "cube" || obj.geometry === "plane") {
+          ctx.beginPath();
+          ctx.roundRect(-wPx / 2, -hPx / 2, wPx, hPx, obj.geometry === "cube" ? 5 : 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (obj.geometry === "cylinder") {
+          ctx.beginPath();
+          ctx.roundRect(-wPx / 2, -hPx / 2, wPx, hPx, wPx * 0.22);
+          ctx.fill();
+          ctx.stroke();
+        } else if (obj.geometry === "cone") {
+          ctx.beginPath();
+          ctx.moveTo(0, -hPx / 2);
+          ctx.lineTo(-wPx / 2, hPx / 2);
+          ctx.lineTo(wPx / 2, hPx / 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (obj.geometry === "torus") {
+          ctx.strokeStyle = isSel ? "#ffffff" : obj.material.color;
+          ctx.lineWidth = Math.max(6, rPx * 0.34);
+          ctx.beginPath();
+          ctx.arc(0, 0, rPx * 0.82, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.globalAlpha = 0.5;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.roundRect(-wPx / 2, -hPx / 2, wPx, hPx, 6);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Mini Blender-style X/Y gizmo on selected object
+        if (isSel) {
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = "#ef4444";
+          ctx.fillStyle = "#ef4444";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(36, 0);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(43, 0);
+          ctx.lineTo(35, -4);
+          ctx.lineTo(35, 4);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = "#22c55e";
+          ctx.fillStyle = "#22c55e";
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -36);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, -43);
+          ctx.lineTo(-4, -35);
+          ctx.lineTo(4, -35);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (ov.labels) {
+          ctx.save();
+          ctx.fillStyle = isSel ? (isDark ? "#ffffff" : "#0f172a") : fgText;
+          ctx.font = "600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(
+            `${obj.name} (${obj.physics.mass.toFixed(1)}kg)`,
+            sx,
+            sy - Math.max(rPx, hPx / 2) - 7
+          );
+          ctx.restore();
+        }
+
+        // Smooth exponentially filtered force arrows (eliminates visual arrow twitching!)
+        if (ov.vectors && !obj.physics.isStatic) {
+          const fb = forces[obj.id];
+          if (fb) {
+            const store =
+              smoothedForcesRef.current[obj.id] ||
+              (smoothedForcesRef.current[obj.id] = {});
+            const smooth = (key: string, target: Vec3) => {
+              const prev = store[key] || target;
+              const next = lerpVec(prev, target, 0.25);
+              store[key] = next;
+              return next;
+            };
+            const fg = smooth("g", fb.gravity);
+            const fd = smooth("d", fb.drag);
+            const fbu = smooth("b", fb.buoyancy);
+            const fe = smooth("e", fb.electric);
+            const fm = smooth("m", fb.magnetic);
+            const fs = smooth("s", fb.spring);
+            const fn = smooth("n", fb.normal);
+            const ff = smooth("f", fb.friction);
+            const fnet = smooth("net", fb.net);
+
+            drawArrow(ctx, sx, sy, fg.x, fg.y, 3.1, "#ef4444", "mg", ov.labels);
+            drawArrow(ctx, sx, sy, fd.x, fd.y, 4.2, "#22d3ee", "Fd", ov.labels);
+            drawArrow(ctx, sx, sy, fbu.x, fbu.y, 3.1, "#22c55e", "Fb", ov.labels);
+            drawArrow(ctx, sx, sy, fe.x, fe.y, 14, "#eab308", "Fe", ov.labels);
+            drawArrow(ctx, sx, sy, fm.x, fm.y, 14, "#c084fc", "Fm", ov.labels);
+            drawArrow(ctx, sx, sy, fs.x, fs.y, 3.1, "#a855f7", "Fs", ov.labels);
+            drawArrow(ctx, sx, sy, fn.x, fn.y, 3.1, "#10b981", "N", ov.labels);
+            drawArrow(ctx, sx, sy, ff.x, ff.y, 3.1, "#f97316", "f", ov.labels);
+            if (isSel) {
+              drawArrow(ctx, sx, sy, fnet.x, fnet.y, 3.1, isDark ? "#ffffff" : "#0f172a", "Fnet", ov.labels, true);
+            }
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(draw);
+    };
+
+    rafId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(rafId);
+  }, [sceneRef, forcesRef, trailsRef, timeRef]);
+
+  // Hit-testing & Pointer Drag Handlers
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { wx, wy } = screenToWorld(e.clientX, e.clientY);
+    const scene = sceneRef.current;
+
+    // 1. Check spring anchors first
+    for (const cst of scene.constraints) {
+      if (!cst.visible) continue;
+      if (Math.hypot(wx - cst.anchor.x, wy - cst.anchor.y) <= 0.35) {
+        dragRef.current = {
+          mode: "anchor",
+          id: cst.id,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startWX: wx,
+          startWY: wy,
+          origX: cst.anchor.x,
+          origY: cst.anchor.y,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
+    // 2. Check physical objects (top-most first)
+    for (let i = scene.objects.length - 1; i >= 0; i--) {
+      const obj = scene.objects[i];
+      if (!obj.visible) continue;
+      let hit = false;
+      if (obj.geometry === "wedge") {
+        const wg = getWedgeGeometry(obj);
+        if (wx >= wg.xL && wx <= wg.xR && wy >= wg.yBot && wy <= wg.yTop) {
+          const maxY = wg.yTop + ((wx - wg.xL) * (wg.yBot - wg.yTop)) / wg.w;
+          hit = wy <= maxY + 0.15;
+        }
+      } else {
+        const ext = getHalfExtents(obj);
+        hit =
+          Math.abs(wx - obj.physics.position.x) <= Math.max(0.32, ext.hx) &&
+          Math.abs(wy - obj.physics.position.y) <= Math.max(0.32, ext.hy);
+      }
+      if (hit) {
+        onSelect({ kind: "object", id: obj.id });
+        if (!obj.locked) {
+          onDragObjectChange(obj.id);
+          dragRef.current = {
+            mode: "object",
+            id: obj.id,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            startWX: wx,
+            startWY: wy,
+            origX: obj.physics.position.x,
+            origY: obj.physics.position.y,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        return;
+      }
+    }
+
+    // 3. Check environment regions (highest priority first)
+    if (overlaysRef.current.regions) {
+      const envs = [...scene.environments].sort((a, b) => b.priority - a.priority);
+      for (const env of envs) {
+        if (!env.visible) continue;
+        if (
+          Math.abs(wx - env.center.x) <= env.size.x / 2 &&
+          Math.abs(wy - env.center.y) <= env.size.y / 2
+        ) {
+          onSelect({ kind: "environment", id: env.id });
+          if (!env.locked) {
+            dragRef.current = {
+              mode: "environment",
+              id: env.id,
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              startWX: wx,
+              startWY: wy,
+              origX: env.center.x,
+              origY: env.center.y,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+          return;
+        }
+      }
+    }
+
+    // 4. Otherwise pan camera
+    onSelect(null);
+    dragRef.current = {
+      mode: "pan",
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startWX: wx,
+      startWY: wy,
+      origX: camRef.current.cx,
+      origY: camRef.current.cy,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.mode === "pan") {
-      const svg = svgRef.current;
-      if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      const dxPx = ((e.clientX - drag.startX) / Math.max(1, rect.width)) * viewW;
-      const dyPx = ((e.clientY - drag.startY) / Math.max(1, rect.height)) * viewH;
-      setCam((c) => ({
-        ...c,
-        cx: drag.origX - dxPx / c.ppm,
-        cy: drag.origY + dyPx / c.ppm,
-      }));
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      camRef.current.cx = drag.origX - dx / camRef.current.ppm;
+      camRef.current.cy = drag.origY + dy / camRef.current.ppm;
       return;
     }
-    const { wx, wy } = clientToWorld(e.clientX, e.clientY);
-    const nx = +(drag.origX + (wx - drag.startX)).toFixed(2);
-    const ny = +Math.max(0.2, drag.origY + (wy - drag.startY)).toFixed(2);
+    const { wx, wy } = screenToWorld(e.clientX, e.clientY);
+    const nx = +(drag.origX + (wx - drag.startWX)).toFixed(2);
+    const ny = +Math.max(0.25, drag.origY + (wy - drag.startWY)).toFixed(2);
     if (drag.mode === "object" && drag.id) onMoveObject(drag.id, nx, ny);
     else if (drag.mode === "environment" && drag.id) onMoveEnvironment(drag.id, nx, ny);
     else if (drag.mode === "anchor" && drag.id) onMoveAnchor(drag.id, nx, ny);
   };
 
-  const handlePointerUp = () => {
+  const endDrag = () => {
+    if (dragRef.current?.mode === "object") onDragObjectChange(null);
     dragRef.current = null;
   };
 
-  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    setCam((c) => ({
-      ...c,
-      ppm: Math.max(28, Math.min(130, c.ppm * factor)),
-    }));
+    const next = Math.max(28, Math.min(130, camRef.current.ppm * factor));
+    camRef.current.ppm = next;
+    setZoomPct(Math.round((next / 64) * 100));
   };
-
-  const renderEnvironment = (env: EnvironmentRegion) => {
-    if (!env.visible || !overlays.regions) return null;
-    const isSel = selected?.kind === "environment" && selected.id === env.id;
-    const tl = toScreen(env.center.x - env.size.x / 2, env.center.y + env.size.y / 2);
-    const w = env.size.x * cam.ppm;
-    const h = env.size.y * cam.ppm;
-    const strokeDash = env.kind === "vacuum" ? "7 5" : env.kind === "air" ? "5 5" : undefined;
-
-    // Animated visual airflow streamlines for Wind regions (explicitly NOT CFD!)
-    const windSpeed = Math.hypot(env.properties.windVelocity.x, env.properties.windVelocity.y);
-    const streamlines: React.ReactNode[] = [];
-    if (env.kind === "wind" && overlays.fields && windSpeed > 0.2) {
-      const ux = env.properties.windVelocity.x / windSpeed;
-      const uy = env.properties.windVelocity.y / windSpeed;
-      const rows = 4;
-      const cols = 4;
-      const phase = (time * Math.min(6, Math.max(1.2, windSpeed * 0.45))) % 1;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const fx = ((c + phase * Math.sign(env.properties.windVelocity.x || 1) + cols) % cols) / cols;
-          const fy = (r + 0.5) / rows;
-          const x1 = tl.sx + fx * w;
-          const y1 = tl.sy + fy * h;
-          const seg = 28;
-          const x2 = x1 + ux * seg;
-          const y2 = y1 - uy * seg;
-          streamlines.push(
-            <g key={`${r}-${c}`} opacity="0.58" pointerEvents="none">
-              <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={env.properties.color} strokeWidth="1.6" strokeLinecap="round" />
-              <circle cx={x2} cy={y2} r="2" fill={env.properties.color} />
-            </g>
-          );
-        }
-      }
-    }
-
-    // Subtle rising heat waves for Thermal regions
-    const heatLines: React.ReactNode[] = [];
-    if (env.kind === "thermal" && overlays.fields) {
-      const offset = (time * 28) % 24;
-      for (let i = 0; i < 4; i++) {
-        const hx = tl.sx + ((i + 0.5) / 4) * w;
-        const hy = tl.sy + h - 18 - offset;
-        heatLines.push(
-          <path
-            key={i}
-            d={`M ${hx} ${hy} Q ${hx - 6} ${hy - 12} ${hx} ${hy - 24} T ${hx} ${hy - 48}`}
-            fill="none"
-            stroke="#f97316"
-            strokeWidth="1.5"
-            opacity="0.45"
-            pointerEvents="none"
-          />
-        );
-      }
-    }
-
-    return (
-      <g
-        key={env.id}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          onSelect({ kind: "environment", id: env.id });
-          if (!env.locked) {
-            const { wx, wy } = clientToWorld(e.clientX, e.clientY);
-            dragRef.current = {
-              mode: "environment",
-              id: env.id,
-              startX: wx,
-              startY: wy,
-              origX: env.center.x,
-              origY: env.center.y,
-            };
-          }
-        }}
-        className="cursor-move"
-      >
-        <rect
-          x={tl.sx}
-          y={tl.sy}
-          width={w}
-          height={h}
-          rx={env.kind === "water" ? 4 : 8}
-          fill={env.properties.color}
-          fillOpacity={env.properties.opacity}
-          stroke={isSel ? "#ffffff" : env.properties.color}
-          strokeWidth={isSel ? 2.2 : 1.2}
-          strokeOpacity={isSel ? 0.95 : 0.6}
-          strokeDasharray={strokeDash}
-        />
-        {env.kind === "water" && (
-          <line
-            x1={tl.sx}
-            y1={tl.sy}
-            x2={tl.sx + w}
-            y2={tl.sy}
-            stroke="#38bdf8"
-            strokeWidth="2.5"
-            pointerEvents="none"
-          />
-        )}
-        {streamlines}
-        {heatLines}
-        {overlays.labels && (
-          <text
-            x={tl.sx + 8}
-            y={tl.sy + 16}
-            fill={env.properties.color}
-            fontSize="10.5"
-            fontWeight="600"
-            fontFamily="var(--font-mono), monospace"
-            pointerEvents="none"
-          >
-            {env.name}
-            {env.kind === "air" || env.kind === "water"
-              ? ` (ρ=${env.properties.density})`
-              : env.kind === "wind"
-                ? ` (v=${env.properties.windVelocity.x.toFixed(1)}, ${env.properties.windVelocity.y.toFixed(1)} m/s)`
-                : env.kind === "thermal"
-                  ? ` (${env.properties.temperature.toFixed(0)} K)`
-                  : env.kind === "vacuum"
-                    ? " (Zero drag)"
-                    : ""}
-          </text>
-        )}
-      </g>
-    );
-  };
-
-  const renderField = (field: PhysicalField) => {
-    if (!field.visible || !field.enabled || !overlays.fields) return null;
-    const isSel = selected?.kind === "field" && selected.id === field.id;
-    const tl = toScreen(field.center.x - field.size.x / 2, field.center.y + field.size.y / 2);
-    const w = field.size.x * cam.ppm;
-    const h = field.size.y * cam.ppm;
-
-    const markers: React.ReactNode[] = [];
-    const cols = field.isGlobal ? 6 : 4;
-    const rows = field.isGlobal ? 3 : 3;
-
-    if (field.kind === "magnetic") {
-      const bz = field.vector.z;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const x = tl.sx + ((c + 0.5) / cols) * w;
-          const y = tl.sy + ((r + 0.5) / rows) * h;
-          markers.push(
-            <g key={`${r}-${c}`} opacity="0.55" pointerEvents="none">
-              <circle cx={x} cy={y} r="7" fill="none" stroke={field.color} strokeWidth="1.2" />
-              {bz >= 0 ? (
-                <circle cx={x} cy={y} r="2.2" fill={field.color} />
-              ) : (
-                <path d={`M ${x - 3.5} ${y - 3.5} L ${x + 3.5} ${y + 3.5} M ${x + 3.5} ${y - 3.5} L ${x - 3.5} ${y + 3.5}`} stroke={field.color} strokeWidth="1.3" />
-              )}
-            </g>
-          );
-        }
-      }
-    } else {
-      const mag = Math.hypot(field.vector.x, field.vector.y);
-      if (mag > 0.05) {
-        const ux = field.vector.x / mag;
-        const uy = -field.vector.y / mag;
-        const len = 24;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const x = tl.sx + ((c + 0.5) / cols) * w;
-            const y = tl.sy + ((r + 0.5) / rows) * h;
-            const x2 = x + ux * len;
-            const y2 = y + uy * len;
-            const px = -uy * 3;
-            const py = ux * 3;
-            markers.push(
-              <g key={`${r}-${c}`} opacity="0.34" pointerEvents="none">
-                <line x1={x} y1={y} x2={x2} y2={y2} stroke={field.color} strokeWidth="1.4" />
-                <polygon
-                  points={`${x2},${y2} ${x2 - ux * 6 + px},${y2 - uy * 6 + py} ${x2 - ux * 6 - px},${y2 - uy * 6 - py}`}
-                  fill={field.color}
-                />
-              </g>
-            );
-          }
-        }
-      }
-    }
-
-    return (
-      <g
-        key={field.id}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect({ kind: "field", id: field.id });
-        }}
-      >
-        {!field.isGlobal && (
-          <rect
-            x={tl.sx}
-            y={tl.sy}
-            width={w}
-            height={h}
-            rx={6}
-            fill="none"
-            stroke={field.color}
-            strokeWidth={isSel ? 2.2 : 1}
-            strokeDasharray="3 4"
-            opacity="0.7"
-          />
-        )}
-        {markers}
-      </g>
-    );
-  };
-
-  const renderObject = (obj: PhysicalObject) => {
-    if (!obj.visible) return null;
-    const isSel = selected?.kind === "object" && selected.id === obj.id;
-    const pos = isPlaying ? obj.physics.position : obj.physics.position;
-    const screen = toScreen(pos.x, pos.y);
-    const rot = obj.physics.rotationDeg.z;
-
-    const commonProps = {
-      onPointerDown: (e: React.PointerEvent<SVGGElement>) => {
-        e.stopPropagation();
-        onSelect({ kind: "object", id: obj.id });
-        if (!obj.locked) {
-          const { wx, wy } = clientToWorld(e.clientX, e.clientY);
-          dragRef.current = {
-            mode: "object",
-            id: obj.id,
-            startX: wx,
-            startY: wy,
-            origX: obj.physics.position.x,
-            origY: obj.physics.position.y,
-          };
-        }
-      },
-      className: obj.locked ? "cursor-pointer" : "cursor-grab active:cursor-grabbing",
-    };
-
-    // Wedge / Inclined Plane
-    if (obj.geometry === "wedge") {
-      const wg = getWedgeGeometry(obj);
-      const pL = toScreen(wg.xL, wg.yBot);
-      const pR = toScreen(wg.xR, wg.yBot);
-      const pT = toScreen(wg.xL, wg.yTop);
-      return (
-        <g key={obj.id} {...commonProps}>
-          <polygon
-            points={`${pL.sx},${pL.sy} ${pR.sx},${pR.sy} ${pT.sx},${pT.sy}`}
-            fill={obj.material.color}
-            fillOpacity="0.88"
-            stroke={isSel ? "#38bdf8" : "#94a3b8"}
-            strokeWidth={isSel ? 2.8 : 1.8}
-          />
-          {overlays.labels && (
-            <text
-              x={pR.sx - 44}
-              y={pR.sy - 10}
-              fill="#38bdf8"
-              fontSize="11"
-              fontWeight="600"
-              fontFamily="var(--font-mono), monospace"
-            >
-              θ={wg.angleDeg.toFixed(0)}°
-            </text>
-          )}
-        </g>
-      );
-    }
-
-    const rPx = (obj.dimensions.radius ?? obj.dimensions.width / 2) * cam.ppm;
-    const wPx = obj.dimensions.width * cam.ppm;
-    const hPx = obj.dimensions.height * cam.ppm;
-
-    const fb = forcesByObject[obj.id];
-
-    return (
-      <g key={obj.id}>
-        <g {...commonProps} transform={`translate(${screen.sx}, ${screen.sy}) rotate(${-rot})`}>
-          {obj.geometry === "sphere" && (
-            <>
-              <circle r={rPx} fill={obj.material.color} stroke={isSel ? "#ffffff" : "rgba(255,255,255,0.45)"} strokeWidth={isSel ? 2.6 : 1.5} />
-              <circle cx={-rPx * 0.28} cy={-rPx * 0.28} r={rPx * 0.22} fill="rgba(255,255,255,0.35)" />
-            </>
-          )}
-          {obj.geometry === "charge" && (
-            <>
-              <circle r={rPx} fill={obj.material.color} stroke={isSel ? "#ffffff" : "#fef08a"} strokeWidth={isSel ? 2.8 : 1.8} />
-              <text textAnchor="middle" y="4.5" fill="#0f172a" fontSize="14" fontWeight="800">
-                {obj.physics.charge >= 0 ? "+" : "−"}
-              </text>
-            </>
-          )}
-          {obj.geometry === "cube" && (
-            <rect x={-wPx / 2} y={-hPx / 2} width={wPx} height={hPx} rx="5" fill={obj.material.color} stroke={isSel ? "#ffffff" : "rgba(255,255,255,0.45)"} strokeWidth={isSel ? 2.6 : 1.5} />
-          )}
-          {obj.geometry === "plane" && (
-            <rect x={-wPx / 2} y={-hPx / 2} width={wPx} height={hPx} rx="2" fill={obj.material.color} stroke={isSel ? "#ffffff" : "#94a3b8"} strokeWidth={isSel ? 2.6 : 1.5} />
-          )}
-          {obj.geometry === "cylinder" && (
-            <rect x={-wPx / 2} y={-hPx / 2} width={wPx} height={hPx} rx={wPx * 0.22} fill={obj.material.color} stroke={isSel ? "#ffffff" : "rgba(255,255,255,0.45)"} strokeWidth={isSel ? 2.6 : 1.5} />
-          )}
-          {obj.geometry === "cone" && (
-            <polygon points={`0,${-hPx / 2} ${-wPx / 2},${hPx / 2} ${wPx / 2},${hPx / 2}`} fill={obj.material.color} stroke={isSel ? "#ffffff" : "rgba(255,255,255,0.45)"} strokeWidth={isSel ? 2.6 : 1.5} />
-          )}
-          {obj.geometry === "torus" && (
-            <circle r={rPx * 0.85} fill="none" stroke={isSel ? "#ffffff" : obj.material.color} strokeWidth={Math.max(6, rPx * 0.32)} />
-          )}
-          {!["sphere", "charge", "cube", "plane", "cylinder", "cone", "torus", "wedge"].includes(obj.geometry) && (
-            <rect x={-wPx / 2} y={-hPx / 2} width={wPx} height={hPx} rx="6" fill={obj.material.color} fillOpacity="0.45" stroke={isSel ? "#ffffff" : obj.material.color} strokeWidth="2" strokeDasharray="4 3" />
-          )}
-
-          {/* Blender-style mini X/Y gizmo on selected object */}
-          {isSel && (
-            <g pointerEvents="none">
-              <line x1="0" y1="0" x2="38" y2="0" stroke="#ef4444" strokeWidth="2.2" />
-              <polygon points="44,0 36,-4 36,4" fill="#ef4444" />
-              <line x1="0" y1="0" x2="0" y2="-38" stroke="#22c55e" strokeWidth="2.2" />
-              <polygon points="0,-44 -4,-36 4,-36" fill="#22c55e" />
-            </g>
-          )}
-        </g>
-
-        {/* Labels */}
-        {overlays.labels && (
-          <text
-            x={screen.sx}
-            y={screen.sy - Math.max(rPx, hPx / 2) - 8}
-            textAnchor="middle"
-            fill={isSel ? "#ffffff" : "var(--fg)"}
-            fontSize="10.5"
-            fontWeight="600"
-            fontFamily="var(--font-mono), monospace"
-            pointerEvents="none"
-          >
-            {obj.name} ({obj.physics.mass.toFixed(1)}kg)
-          </text>
-        )}
-
-        {/* Force Vectors */}
-        {overlays.vectors && fb && !obj.physics.isStatic && (
-          <>
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.gravity.x} vy={fb.gravity.y} scale={3.2} color="#ef4444" label="mg" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.drag.x} vy={fb.drag.y} scale={4.2} color="#22d3ee" label="Fd" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.buoyancy.x} vy={fb.buoyancy.y} scale={3.2} color="#22c55e" label="Fb" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.electric.x} vy={fb.electric.y} scale={14} color="#eab308" label="Fe" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.magnetic.x} vy={fb.magnetic.y} scale={14} color="#c084fc" label="Fm" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.spring.x} vy={fb.spring.y} scale={3.2} color="#a855f7" label="Fs" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.normal.x} vy={fb.normal.y} scale={3.2} color="#10b981" label="N" showLabel={overlays.labels} />
-            <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.friction.x} vy={fb.friction.y} scale={3.2} color="#f97316" label="f" showLabel={overlays.labels} />
-            {isSel && (
-              <VectorArrow x1={screen.sx} y1={screen.sy} vx={fb.net.x} vy={fb.net.y} scale={3.2} color="#ffffff" label="Fnet" showLabel={overlays.labels} dashed />
-            )}
-          </>
-        )}
-      </g>
-    );
-  };
-
-  // Render Grid lines in world meters
-  const gridLines: React.ReactNode[] = [];
-  if (overlays.grid) {
-    const minWX = Math.floor(cam.cx - viewW / (2 * cam.ppm)) - 1;
-    const maxWX = Math.ceil(cam.cx + viewW / (2 * cam.ppm)) + 1;
-    const minWY = Math.floor(cam.cy - viewH / (2 * cam.ppm)) - 1;
-    const maxWY = Math.ceil(cam.cy + viewH / (2 * cam.ppm)) + 1;
-    for (let x = minWX; x <= maxWX; x++) {
-      const p = toScreen(x, 0);
-      gridLines.push(
-        <line key={`vx-${x}`} x1={p.sx} y1={0} x2={p.sx} y2={viewH} stroke={x === 0 ? "#22c55e" : "var(--grid-major)"} strokeWidth={x === 0 ? 1.4 : 0.8} strokeOpacity={x === 0 ? 0.5 : 0.75} />
-      );
-    }
-    for (let y = minWY; y <= maxWY; y++) {
-      const p = toScreen(0, y);
-      gridLines.push(
-        <line key={`hy-${y}`} x1={0} y1={p.sy} x2={viewW} y2={p.sy} stroke={y === scene.floorY ? "#ef4444" : "var(--grid-major)"} strokeWidth={y === scene.floorY ? 2.4 : 0.8} strokeOpacity={y === scene.floorY ? 0.7 : 0.75} />
-      );
-    }
-  }
 
   return (
-    <div className="relative w-full h-full select-none overflow-hidden bg-[var(--canvas-bg)]">
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${viewW} ${viewH}`}
-        className="w-full h-full cursor-crosshair touch-none"
-        onPointerDown={(e) => {
-          onSelect(null);
-          dragRef.current = {
-            mode: "pan",
-            startX: e.clientX,
-            startY: e.clientY,
-            origX: cam.cx,
-            origY: cam.cy,
-          };
-        }}
+    <div ref={wrapRef} className="relative w-full h-full select-none overflow-hidden bg-[var(--canvas-bg)]">
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full block cursor-crosshair touch-none"
+        onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         onWheel={handleWheel}
-        role="img"
-        aria-label="2D XY Slice Physics Viewport"
-      >
-        {/* Grid & Origin Axes */}
-        {gridLines}
+        aria-label="Interactive 60fps 2D physics canvas"
+      />
 
-        {/* Environments (back to front by priority) */}
-        {[...scene.environments].sort((a, b) => a.priority - b.priority).map(renderEnvironment)}
-
-        {/* Physical Fields */}
-        {scene.fields.map(renderField)}
-
-        {/* Motion Trails */}
-        {overlays.trails &&
-          scene.objects.map((obj) => {
-            const pts = trailsByObject[obj.id];
-            if (!pts || pts.length < 2) return null;
-            const d = pts
-              .map((p, idx) => {
-                const s = toScreen(p.x, p.y);
-                return `${idx === 0 ? "M" : "L"} ${s.sx.toFixed(1)} ${s.sy.toFixed(1)}`;
-              })
-              .join(" ");
-            return (
-              <path
-                key={`trail-${obj.id}`}
-                d={d}
-                fill="none"
-                stroke={obj.material.color}
-                strokeWidth="2"
-                strokeOpacity="0.65"
-                strokeDasharray="4 4"
-                pointerEvents="none"
-              />
-            );
-          })}
-
-        {/* Spring Constraints */}
-        {scene.constraints.map((cst) => {
-          if (!cst.visible) return null;
-          const target = scene.objects.find((o) => o.id === cst.targetObjectId);
-          if (!target) return null;
-          const pA = toScreen(cst.anchor.x, cst.anchor.y);
-          const pB = toScreen(target.physics.position.x, target.physics.position.y);
-          const dx = pB.sx - pA.sx;
-          const dy = pB.sy - pA.sy;
-          const len = Math.max(10, Math.hypot(dx, dy));
-          const ux = dx / len;
-          const uy = dy / len;
-          const nx = -uy;
-          const ny = ux;
-          const coils = 12;
-          let d = `M ${pA.sx} ${pA.sy}`;
-          for (let i = 1; i < coils; i++) {
-            const t = i / coils;
-            const amp = i % 2 === 0 ? 11 : -11;
-            d += ` L ${(pA.sx + dx * t + nx * amp).toFixed(1)} ${(pA.sy + dy * t + ny * amp).toFixed(1)}`;
-          }
-          d += ` L ${pB.sx} ${pB.sy}`;
-          return (
-            <g key={cst.id}>
-              <path d={d} fill="none" stroke="#a855f7" strokeWidth="2.4" strokeLinejoin="round" />
-              <circle
-                cx={pA.sx}
-                cy={pA.sy}
-                r="6"
-                fill="#a855f7"
-                stroke="#ffffff"
-                strokeWidth="1.5"
-                className="cursor-move"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  const { wx, wy } = clientToWorld(e.clientX, e.clientY);
-                  dragRef.current = {
-                    mode: "anchor",
-                    id: cst.id,
-                    startX: wx,
-                    startY: wy,
-                    origX: cst.anchor.x,
-                    origY: cst.anchor.y,
-                  };
-                }}
-              />
-            </g>
-          );
-        })}
-
-        {/* Physical Objects */}
-        {scene.objects.map(renderObject)}
-      </svg>
-
-      {/* Bottom-left camera zoom pill */}
-      <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 bg-[var(--panel)]/85 border border-[var(--border)] rounded-md p-0.5 backdrop-blur-sm text-[11px] font-mono">
-        <button type="button" onClick={() => setCam((c) => ({ ...c, ppm: Math.max(28, c.ppm * 0.85) }))} className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer">−</button>
-        <span className="px-1 text-[var(--fg-muted)]">{Math.round((cam.ppm / 62) * 100)}%</span>
-        <button type="button" onClick={() => setCam((c) => ({ ...c, ppm: Math.min(130, c.ppm * 1.15) }))} className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer">+</button>
-        <button type="button" onClick={() => setCam({ cx: 0, cy: 3.3, ppm: 62 })} className="px-1.5 h-6 hover:bg-[var(--panel-alt)] rounded text-[10px] text-[var(--fg-muted)] cursor-pointer">Reset View</button>
+      {/* Zoom bar */}
+      <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 bg-[var(--panel)]/85 border border-[var(--border)] rounded-md p-0.5 backdrop-blur-sm text-[11px] font-mono tabular-nums">
+        <button
+          type="button"
+          onClick={() => {
+            const next = Math.max(28, camRef.current.ppm * 0.85);
+            camRef.current.ppm = next;
+            setZoomPct(Math.round((next / 64) * 100));
+          }}
+          className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer"
+        >
+          −
+        </button>
+        <span className="px-1 text-[var(--fg-muted)]">{zoomPct}%</span>
+        <button
+          type="button"
+          onClick={() => {
+            const next = Math.min(130, camRef.current.ppm * 1.15);
+            camRef.current.ppm = next;
+            setZoomPct(Math.round((next / 64) * 100));
+          }}
+          className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            camRef.current = { cx: 0, cy: 3.3, ppm: 64 };
+            setZoomPct(100);
+          }}
+          className="px-1.5 h-6 hover:bg-[var(--panel-alt)] rounded text-[10px] text-[var(--fg-muted)] cursor-pointer"
+        >
+          Reset View
+        </button>
       </div>
 
-      {/* Bottom-right scientific honesty badge */}
       <div className="hidden sm:block absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-md bg-[var(--panel)]/85 border border-[var(--border)] backdrop-blur-sm text-[10px] font-mono text-[var(--fg-muted)]">
-        2D XY Slice (z = 0) of 3D World · Visual streamlines (not CFD) · Drag objects/regions
+        60fps Canvas · 2D XY Slice (z = 0) of 3D World · Visual streamlines (not CFD)
       </div>
     </div>
   );

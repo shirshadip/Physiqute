@@ -87,3 +87,17 @@ All documents here reflect the **Phase 0 architecture and planning baseline**. N
 ### Decisions (`decisions/`)
 - [README.md](decisions/README.md) — ADR process, lifecycle statuses, and index.
 - [architecture-decisions.md](decisions/architecture-decisions.md) — Complete ADRs covering all major technical decisions.
+
+### Research & Audits (`research/`)
+- [repository-analysis.md](research/repository-analysis.md) — Source-level analysis & comparison matrix for all 11 repos in `repo-clones/`.
+- [algorithm-comparison.md](research/algorithm-comparison.md) — Integrators, spatial partitioning, and fluid solver comparison.
+- [mathematical-improvements.md](research/mathematical-improvements.md) — Numerical stability, conservation, and unit improvements.
+- [benchmark-results.md](research/benchmark-results.md) — Measured Bun v1.4.3 benchmarks (no fabricated metrics).
+- [license-audit.md](research/license-audit.md) — License compliance audit (flagging AGPL-3.0 `roquefort` & unlicensed `webGPUphysics`).
+- [graphing-repos-audit.md](research/graphing-repos-audit.md) — License audit across all 21 math & graphing repos.
+
+### Unified Engine & Fluid Additions
+- [physics-engine-architecture.md](architecture/physics-engine-architecture.md) · [3d-viewport.md](architecture/3d-viewport.md) · [rapier-integration.md](architecture/rapier-integration.md) · [graphing-studio.md](architecture/graphing-studio.md) · [physics-adapters.md](architecture/physics-adapters.md) · [environment-system.md](architecture/environment-system.md) · [simulation-data-flow.md](architecture/simulation-data-flow.md)
+- [first-release.md](product/first-release.md)
+- [fluid-simulation.md](scientific/fluid-simulation.md) · [physics-validation.md](scientific/physics-validation.md)
+- [performance-optimization.md](engineering/performance-optimization.md) · [integration-decisions.md](engineering/integration-decisions.md)
