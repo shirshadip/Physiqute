@@ -104,6 +104,51 @@ function drawArrow(
   ctx.restore();
 }
 
+const BASE_PPM = 64; // 100% zoom
+const MIN_RENDER_PPM = 2; // safe floor for 0% so division never hits 0/Infinity
+
+function computeAutoFitCamera(
+  w: number,
+  h: number,
+  scene: ExperimentScene
+): { cx: number; cy: number; ppm: number; pct: number } {
+  let minX = -6.8;
+  let maxX = 6.8;
+  let minY = scene.floorY;
+  let maxY = 7.4;
+
+  for (const obj of scene.objects) {
+    if (!obj.visible) continue;
+    const ext = getHalfExtents(obj);
+    minX = Math.min(minX, obj.physics.position.x - ext.hx - 0.6);
+    maxX = Math.max(maxX, obj.physics.position.x + ext.hx + 0.6);
+    minY = Math.min(minY, obj.physics.position.y - ext.hy - 0.4);
+    maxY = Math.max(maxY, obj.physics.position.y + ext.hy + 0.6);
+  }
+  for (const env of scene.environments) {
+    if (!env.visible) continue;
+    minX = Math.min(minX, env.center.x - env.size.x * 0.5 - 0.4);
+    maxX = Math.max(maxX, env.center.x + env.size.x * 0.5 + 0.4);
+    minY = Math.min(minY, env.center.y - env.size.y * 0.5 - 0.3);
+    maxY = Math.max(maxY, env.center.y + env.size.y * 0.5 + 0.4);
+  }
+
+  const worldW = Math.max(4, maxX - minX);
+  const worldH = Math.max(4, maxY - minY);
+  const usableW = Math.max(120, w - 24);
+  const usableH = Math.max(120, h - 68); // reserve bottom zoom bar + top breathing room
+  const fitPpm = Math.min(usableW / worldW, usableH / worldH);
+  // Desktop caps initial view neatly around 100%; mobile naturally fits down to ~35–55%
+  const clampedPct = Math.max(15, Math.min(100, Math.round((fitPpm / BASE_PPM) * 100)));
+  const ppm = Math.max(MIN_RENDER_PPM, (clampedPct / 100) * BASE_PPM);
+  return {
+    cx: (minX + maxX) * 0.5,
+    cy: (minY + maxY) * 0.5 - (24 / ppm), // nudge up slightly so bottom zoom bar doesn't cover floor
+    ppm,
+    pct: clampedPct,
+  };
+}
+
 export function Viewport2D({
   sceneRef,
   forcesRef,
@@ -122,11 +167,33 @@ export function Viewport2D({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoomPct, setZoomPct] = useState(100);
 
-  const camRef = useRef({ cx: 0, cy: 3.3, ppm: 64 });
+  const camRef = useRef({ cx: 0, cy: 3.3, ppm: BASE_PPM });
+  const userAdjustedCamRef = useRef(false);
   const selectedRef = useRef(selected);
   const overlaysRef = useRef(overlays);
   const darkRef = useRef(darkMode);
   const smoothedForcesRef = useRef<Record<string, Record<string, Vec3>>>({});
+
+  // Auto-fit entire scene on first load & resize (especially narrow mobile viewports)
+  useEffect(() => {
+    const applyFit = () => {
+      const wrap = wrapRef.current;
+      if (!wrap || userAdjustedCamRef.current) return;
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (w < 10 || h < 10) return;
+      const fitted = computeAutoFitCamera(w, h, sceneRef.current);
+      camRef.current = { cx: fitted.cx, cy: fitted.cy, ppm: fitted.ppm };
+      setZoomPct(fitted.pct);
+    };
+    const id = window.setTimeout(applyFit, 0);
+    const ro = new ResizeObserver(applyFit);
+    if (wrapRef.current) ro.observe(wrapRef.current);
+    return () => {
+      window.clearTimeout(id);
+      ro.disconnect();
+    };
+  }, [sceneRef]);
 
   useEffect(() => {
     selectedRef.current = selected;
@@ -838,6 +905,7 @@ export function Viewport2D({
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.mode === "pan") {
+      userAdjustedCamRef.current = true;
       const dx = e.clientX - drag.startClientX;
       const dy = e.clientY - drag.startClientY;
       camRef.current.cx = drag.origX - dx / camRef.current.ppm;
@@ -857,12 +925,30 @@ export function Viewport2D({
     dragRef.current = null;
   };
 
+  const applyZoomPct = (rawPct: number) => {
+    userAdjustedCamRef.current = true;
+    const pct = Math.max(0, Math.min(200, Math.round(rawPct)));
+    camRef.current.ppm = Math.max(MIN_RENDER_PPM, (pct / 100) * BASE_PPM);
+    setZoomPct(pct);
+  };
+
+  const fitSceneNow = () => {
+    userAdjustedCamRef.current = false;
+    const wrap = wrapRef.current;
+    if (!wrap) {
+      camRef.current = { cx: 0, cy: 3.3, ppm: BASE_PPM };
+      setZoomPct(100);
+      return;
+    }
+    const fitted = computeAutoFitCamera(wrap.clientWidth, wrap.clientHeight, sceneRef.current);
+    camRef.current = { cx: fitted.cx, cy: fitted.cy, ppm: fitted.ppm };
+    setZoomPct(fitted.pct);
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    const next = Math.max(28, Math.min(130, camRef.current.ppm * factor));
-    camRef.current.ppm = next;
-    setZoomPct(Math.round((next / 64) * 100));
+    const delta = e.deltaY < 0 ? 10 : -10;
+    applyZoomPct(zoomPct + delta);
   };
 
   return (
@@ -878,40 +964,42 @@ export function Viewport2D({
         aria-label="Interactive 60fps 2D physics canvas"
       />
 
-      {/* Zoom bar */}
-      <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1 bg-[var(--panel)]/85 border border-[var(--border)] rounded-md p-0.5 backdrop-blur-sm text-[11px] font-mono tabular-nums">
+      {/* Zoom bar (0% – 200%) */}
+      <div className="absolute bottom-2.5 left-2 right-2 sm:right-auto flex items-center gap-1.5 bg-[var(--panel)]/92 border border-[var(--border)] rounded-md px-1.5 py-1 backdrop-blur-sm text-[11px] font-mono tabular-nums">
         <button
           type="button"
-          onClick={() => {
-            const next = Math.max(28, camRef.current.ppm * 0.85);
-            camRef.current.ppm = next;
-            setZoomPct(Math.round((next / 64) * 100));
-          }}
-          className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer"
+          onClick={() => applyZoomPct(zoomPct - 10)}
+          className="w-6 h-6 shrink-0 hover:bg-[var(--panel-alt)] rounded cursor-pointer font-bold"
+          aria-label="Zoom out 10%"
         >
           −
         </button>
-        <span className="px-1 text-[var(--fg-muted)]">{zoomPct}%</span>
+        <input
+          type="range"
+          min={0}
+          max={200}
+          step={1}
+          value={zoomPct}
+          onChange={(e) => applyZoomPct(Number(e.target.value))}
+          className="flex-1 min-w-[60px] sm:w-28 lab-slider"
+          aria-label="2D viewport zoom percentage (0 to 200%)"
+        />
+        <span className="w-9 shrink-0 text-center font-bold text-[var(--fg)]">{zoomPct}%</span>
         <button
           type="button"
-          onClick={() => {
-            const next = Math.min(130, camRef.current.ppm * 1.15);
-            camRef.current.ppm = next;
-            setZoomPct(Math.round((next / 64) * 100));
-          }}
-          className="w-6 h-6 hover:bg-[var(--panel-alt)] rounded cursor-pointer"
+          onClick={() => applyZoomPct(zoomPct + 10)}
+          className="w-6 h-6 shrink-0 hover:bg-[var(--panel-alt)] rounded cursor-pointer font-bold"
+          aria-label="Zoom in 10%"
         >
           +
         </button>
         <button
           type="button"
-          onClick={() => {
-            camRef.current = { cx: 0, cy: 3.3, ppm: 64 };
-            setZoomPct(100);
-          }}
-          className="px-1.5 h-6 hover:bg-[var(--panel-alt)] rounded text-[10px] text-[var(--fg-muted)] cursor-pointer"
+          onClick={fitSceneNow}
+          className="px-1.5 h-6 shrink-0 hover:bg-[var(--panel-alt)] rounded text-[10px] font-bold text-[var(--accent)] cursor-pointer"
+          title="Fit full scene to viewport"
         >
-          Reset View
+          Fit
         </button>
       </div>
 

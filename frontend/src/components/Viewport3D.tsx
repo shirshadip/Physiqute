@@ -669,7 +669,23 @@ function SceneContent({
   const [draggingGizmo, setDraggingGizmo] = useState(false);
   const [targetEntry, setTargetEntry] = useState<{ node: THREE.Object3D; key: string } | null>(null);
   const [assetSyncTick, setAssetSyncTick] = useState(0);
-  const { camera, scene: threeScene } = useThree();
+  const { camera, scene: threeScene, size } = useThree();
+  const didAutoFrameRef = useRef(false);
+
+  // Pull camera back on portrait mobile screens on initial load so the full scene is visible
+  useEffect(() => {
+    if (didAutoFrameRef.current || size.width < 10 || size.height < 10) return;
+    didAutoFrameRef.current = true;
+    const aspect = size.width / size.height;
+    if (aspect < 1.05) {
+      const pull = Math.min(2.15, Math.max(1.15, 1.05 / Math.max(0.42, aspect)));
+      camera.position.set(7.5 * pull, 4.8 + 1.8 * pull, 10.5 * pull);
+      if (orbitRef.current) {
+        orbitRef.current.target.set(0, 2.8, 0);
+        orbitRef.current.update();
+      }
+    }
+  }, [camera, size.width, size.height]);
 
   const selectedLogicalVisible =
     !sph3dActive && selected

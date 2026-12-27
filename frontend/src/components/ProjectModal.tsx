@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import {
+  clearWorkspaceDraft,
   deleteProjectLocal,
   duplicateProjectLocal,
   exportSceneJson,
@@ -16,13 +17,22 @@ import type { ExperimentScene } from "@/lib/scene-types";
 interface ProjectModalProps {
   currentScene: ExperimentScene;
   onLoadScene: (scene: ExperimentScene) => void;
+  onCreateBlank?: () => void;
+  onResetProject?: () => void;
   onClose: () => void;
 }
 
-export function ProjectModal({ currentScene, onLoadScene, onClose }: ProjectModalProps) {
+export function ProjectModal({
+  currentScene,
+  onLoadScene,
+  onCreateBlank,
+  onResetProject,
+  onClose,
+}: ProjectModalProps) {
   const [projects, setProjects] = useState<SavedProjectRecord[]>(() => listSavedProjects());
   const [name, setName] = useState(currentScene.name);
   const [status, setStatus] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = () => setProjects(listSavedProjects());
@@ -63,13 +73,19 @@ export function ProjectModal({ currentScene, onLoadScene, onClose }: ProjectModa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-xl border border-[var(--border)] bg-[var(--panel)] shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-xl border border-[var(--border)] bg-[var(--panel)] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
           <div>
             <h2 className="text-sm font-bold">Projects &amp; Experiment Files</h2>
             <p className="text-[11px] text-[var(--fg-muted)]">
-              Versioned declarative JSON · Local storage (backend-ready)
+              Auto-saved in browser · Versioned declarative JSON
             </p>
           </div>
           <button
@@ -83,7 +99,51 @@ export function ProjectModal({ currentScene, onLoadScene, onClose }: ProjectModa
         </div>
 
         <div className="p-4 space-y-4 text-xs">
-          <div className="space-y-2">
+          {/* Quick Start / Reset Project Actions */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {onCreateBlank && (
+              <button
+                type="button"
+                onClick={() => {
+                  onCreateBlank();
+                  onClose();
+                }}
+                className="px-3 py-2 rounded-lg border border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)] font-bold hover:opacity-90 cursor-pointer text-left"
+              >
+                + New Blank Project
+                <span className="block text-[10px] font-normal text-[var(--fg-muted)] mt-0.5">
+                  Start empty with gravity only
+                </span>
+              </button>
+            )}
+            {onResetProject && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!confirmReset) {
+                    setConfirmReset(true);
+                    setStatus("Click Reset Project again to clear auto-saved changes and restore default.");
+                    return;
+                  }
+                  clearWorkspaceDraft();
+                  onResetProject();
+                  onClose();
+                }}
+                className={`px-3 py-2 rounded-lg border font-bold cursor-pointer text-left transition-colors ${
+                  confirmReset
+                    ? "border-red-500 bg-red-500/25 text-red-200"
+                    : "border-red-500/35 bg-red-500/10 text-red-400 hover:bg-red-500/20"
+                }`}
+              >
+                {confirmReset ? "Confirm Reset Project?" : "↺ Reset Project"}
+                <span className="block text-[10px] font-normal opacity-80 mt-0.5">
+                  {confirmReset ? "Clears browser draft & history" : "Discard browser auto-save"}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-[var(--border)]">
             <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
               Current Experiment Name
             </label>
@@ -97,7 +157,7 @@ export function ProjectModal({ currentScene, onLoadScene, onClose }: ProjectModa
               <button
                 type="button"
                 onClick={handleSave}
-                className="px-3 py-1.5 rounded-md bg-[var(--accent)] text-slate-950 font-semibold cursor-pointer hover:opacity-90"
+                className="px-3 py-1.5 rounded-md bg-[var(--accent)] text-neutral-950 font-bold cursor-pointer hover:opacity-90"
               >
                 Save
               </button>
@@ -134,10 +194,10 @@ export function ProjectModal({ currentScene, onLoadScene, onClose }: ProjectModa
             <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
               Saved Projects ({projects.length})
             </div>
-            <div className="max-h-56 overflow-y-auto space-y-1.5">
+            <div className="max-h-52 overflow-y-auto space-y-1.5">
               {projects.length === 0 ? (
                 <div className="p-3 rounded-lg bg-[var(--panel-alt)] border border-[var(--border)] text-[var(--fg-muted)]">
-                  No saved experiments yet. Click <strong>Save</strong> or <strong>Import JSON</strong>.
+                  No named snapshots yet. Your live workspace still auto-saves in the browser automatically.
                 </div>
               ) : (
                 projects.map((p) => (

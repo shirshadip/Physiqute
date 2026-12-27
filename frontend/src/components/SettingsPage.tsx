@@ -140,6 +140,7 @@ export function SettingsPage() {
   const handleClearStorage = () => {
     if (typeof window === "undefined") return;
     window.localStorage.removeItem("physiqute_saved_projects_v1");
+    window.localStorage.removeItem("physiqute_autosave_scene_v1");
     window.localStorage.removeItem("physiqute_graph_projects_v1");
     window.localStorage.removeItem("physiqute_sim_telemetry_v1");
     showNotice("Cleared saved local projects & graphs", 2500);

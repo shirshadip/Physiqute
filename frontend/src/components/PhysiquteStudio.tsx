@@ -35,9 +35,15 @@ import {
   stepScenePhysics,
 } from "@/lib/engine-2d";
 import { HistoryStack } from "@/lib/history";
-import type { TelemetrySample } from "@/lib/persistence";
+import {
+  clearWorkspaceDraft,
+  loadWorkspaceDraft,
+  saveWorkspaceDraft,
+  type TelemetrySample,
+} from "@/lib/persistence";
 import {
   buildPresetScenes,
+  createBlankScene,
   createEnvironment,
   createField,
   createObjectFromCatalog,
@@ -176,6 +182,7 @@ export function PhysiquteStudio() {
   const fixedDtRef = useRef(FIXED_DT);
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
   const toastTimerRef = useRef<number | null>(null);
+  const hasHydratedRef = useRef(false);
   const rapierCmdRef = useRef<RapierCommandHandle | null>(null);
   const clipboardRef = useRef<{
     objects: PhysicalObject[];
@@ -217,6 +224,31 @@ export function PhysiquteStudio() {
       } else if (window.innerWidth < 768) {
         setViewMode("2d");
       }
+
+      // Restore auto-saved browser workspace draft when available
+      if (loaded.autoSaveEnabled) {
+        const draft = loadWorkspaceDraft();
+        if (draft) {
+          sceneRef.current = cloneScene(draft.scene);
+          setUiScene(cloneScene(draft.scene));
+          setSceneId(draft.scene.id);
+          setSceneVersion((v) => v + 1);
+          setSphMode(Boolean(draft.sphMode));
+          if (draft.overlays) setOverlays((prev) => ({ ...prev, ...draft.overlays }));
+          if (draft.selectedId && draft.selectedKind) {
+            setSelected({ kind: draft.selectedKind, id: draft.selectedId });
+            setMultiSelectedIds([draft.selectedId]);
+          } else {
+            setSelected(draft.scene.objects[0] ? { kind: "object", id: draft.scene.objects[0].id } : null);
+            setMultiSelectedIds(draft.scene.objects[0] ? [draft.scene.objects[0].id] : []);
+          }
+          if (draft.viewMode === "2d" || draft.viewMode === "3d") {
+            setViewMode(draft.viewMode);
+          }
+          flashShortcut(`Restored saved draft (${draft.scene.name})`);
+        }
+      }
+      hasHydratedRef.current = true;
     }, 0);
     const unsub = subscribeAppSettings((next) => {
       settingsRef.current = next;
@@ -230,7 +262,41 @@ export function PhysiquteStudio() {
       unsub();
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
-  }, []);
+  }, [flashShortcut]);
+
+  // Reliable browser auto-save (saves on edit/pause, throttled ~1.2s while playing, plus beforeunload)
+  useEffect(() => {
+    if (!hasHydratedRef.current || !settings.autoSaveEnabled) return;
+    const persistNow = () => {
+      saveWorkspaceDraft({
+        scene: sceneRef.current,
+        viewMode,
+        sphMode,
+        selectedId: selected?.id ?? null,
+        selectedKind: selected?.kind ?? null,
+        overlays,
+      });
+    };
+    const id = window.setInterval(persistNow, 1200);
+    window.addEventListener("beforeunload", persistNow);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("beforeunload", persistNow);
+    };
+  }, [viewMode, sphMode, selected, overlays, settings.autoSaveEnabled]);
+
+  // Also save immediately when structural edits happen while paused
+  useEffect(() => {
+    if (!hasHydratedRef.current || !settings.autoSaveEnabled) return;
+    saveWorkspaceDraft({
+      scene: sceneRef.current,
+      viewMode,
+      sphMode,
+      selectedId: selected?.id ?? null,
+      selectedKind: selected?.kind ?? null,
+      overlays,
+    });
+  }, [sceneVersion, viewMode, sphMode, selected, overlays, settings.autoSaveEnabled]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -432,7 +498,26 @@ export function PhysiquteStudio() {
     [recomputeForces, syncUiNow]
   );
 
+  const handleCreateBlank = useCallback(() => {
+    const blank = createBlankScene(settingsRef.current.defaultGravity);
+    loadSceneObject(blank);
+    setMultiSelectedIds([]);
+    flashShortcut("Created Blank Project");
+  }, [loadSceneObject, flashShortcut]);
+
+  const handleResetProject = useCallback(() => {
+    clearWorkspaceDraft();
+    const freshPreset = buildPresetScenes()[0];
+    loadSceneObject(freshPreset);
+    setMultiSelectedIds(freshPreset.objects[0] ? [freshPreset.objects[0].id] : []);
+    flashShortcut("Project reset to default");
+  }, [loadSceneObject, flashShortcut]);
+
   const loadPreset = (id: string) => {
+    if (id === "__blank__") {
+      handleCreateBlank();
+      return;
+    }
     if (id === "__sph__") {
       setSphMode(true);
       setPlaying(true);
@@ -1625,11 +1710,12 @@ export function PhysiquteStudio() {
 
           {/* Desktop Preset Picker */}
           <select
-            value={sphMode ? "__sph__" : sceneId}
+            value={sphMode ? "__sph__" : sceneId.startsWith("blank_") ? "__blank__" : sceneId}
             onChange={(e) => loadPreset(e.target.value)}
             aria-label="Select preset experiment"
             className="hidden md:block max-w-[230px] text-xs px-2.5 h-8 rounded-md border border-[var(--border)] bg-[var(--panel-alt)] text-[var(--fg)] cursor-pointer"
           >
+            <option value="__blank__">+ Blank Project</option>
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -1715,11 +1801,12 @@ export function PhysiquteStudio() {
       {/* Mobile Row 2: Dedicated non-colliding Preset + Projects + Graphing sub-bar */}
       <div className="md:hidden shrink-0 px-2 py-1.5 bg-[var(--panel)] border-b border-[var(--border)] flex items-center gap-1.5 z-20">
         <select
-          value={sphMode ? "__sph__" : sceneId}
+          value={sphMode ? "__sph__" : sceneId.startsWith("blank_") ? "__blank__" : sceneId}
           onChange={(e) => loadPreset(e.target.value)}
           aria-label="Select preset experiment"
           className="flex-1 min-w-0 h-8 text-xs px-2 rounded-md border border-[var(--border)] bg-[var(--panel-alt)] text-[var(--fg)]"
         >
+          <option value="__blank__">+ Blank Project</option>
           {presets.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -2439,6 +2526,8 @@ export function PhysiquteStudio() {
         <ProjectModal
           currentScene={uiScene}
           onLoadScene={loadSceneObject}
+          onCreateBlank={handleCreateBlank}
+          onResetProject={handleResetProject}
           onClose={() => setProjectsOpen(false)}
         />
       )}

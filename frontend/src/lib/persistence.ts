@@ -7,6 +7,74 @@ import { cloneScene, type ExperimentScene } from "./scene-types";
 
 export const CURRENT_SCHEMA_VERSION = "2.0.0-draft";
 const STORAGE_KEY = "physiqute_saved_projects_v1";
+export const AUTOSAVE_DRAFT_KEY = "physiqute_autosave_scene_v1";
+
+export interface WorkspaceDraft {
+  savedAt: string;
+  schemaVersion: string;
+  scene: ExperimentScene;
+  viewMode: "3d" | "2d";
+  sphMode?: boolean;
+  selectedId?: string | null;
+  selectedKind?: "object" | "environment" | "field" | "constraint" | null;
+  overlays?: {
+    grid: boolean;
+    vectors: boolean;
+    fields: boolean;
+    regions: boolean;
+    trails: boolean;
+    labels: boolean;
+    colliders?: boolean;
+    com?: boolean;
+  };
+}
+
+export function saveWorkspaceDraft(draft: Omit<WorkspaceDraft, "savedAt" | "schemaVersion">): void {
+  if (typeof window === "undefined") return;
+  try {
+    const payload: WorkspaceDraft = {
+      ...draft,
+      savedAt: new Date().toISOString(),
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      scene: cloneScene(draft.scene),
+    };
+    window.localStorage.setItem(AUTOSAVE_DRAFT_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadWorkspaceDraft(): WorkspaceDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(AUTOSAVE_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceDraft>;
+    if (!parsed || typeof parsed !== "object" || !parsed.scene) return null;
+    const validated = validateImportedScene(parsed.scene);
+    return {
+      savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : new Date().toISOString(),
+      schemaVersion: typeof parsed.schemaVersion === "string" ? parsed.schemaVersion : CURRENT_SCHEMA_VERSION,
+      scene: validated,
+      viewMode: parsed.viewMode === "2d" ? "2d" : "3d",
+      sphMode: Boolean(parsed.sphMode),
+      selectedId: typeof parsed.selectedId === "string" ? parsed.selectedId : null,
+      selectedKind: parsed.selectedKind ?? null,
+      overlays: parsed.overlays,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearWorkspaceDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(AUTOSAVE_DRAFT_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 export interface SavedProjectRecord {
   id: string;

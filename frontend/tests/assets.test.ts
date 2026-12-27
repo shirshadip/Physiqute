@@ -24,7 +24,7 @@ import {
   sampleHullPoints,
 } from "../src/lib/geometryAnalysis";
 import { exportSceneJson, validateImportedScene } from "../src/lib/persistence";
-import { buildPresetScenes } from "../src/lib/presets";
+import { buildPresetScenes, createBlankScene } from "../src/lib/presets";
 import type { AssetRef, PhysicalObject } from "../src/lib/scene-types";
 import { ensureRapierInit, RapierPhysicsWorld3D } from "../src/physics";
 
@@ -245,6 +245,13 @@ describe("Rapier 3D Asset Colliders, Body Types & Scene Persistence", () => {
     expect(roundTrip.objects[0].physics.bodyType).toBe("dynamic");
     expect(roundTrip.objects[0].colliders?.length).toBe(1);
     expect(roundTrip.assetLibraryMeta?.length).toBe(1);
+
+    // Verify blank project creates empty valid scene honoring custom gravity
+    const blank = createBlankScene(-3.72);
+    expect(blank.objects.length).toBe(0);
+    expect(blank.environments.length).toBe(0);
+    expect(blank.fields[0].vector.y).toBeCloseTo(-3.72, 2);
+    expect(validateImportedScene(JSON.parse(exportSceneJson(blank))).name).toBe("Blank Project");
 
     rw.dispose();
   });

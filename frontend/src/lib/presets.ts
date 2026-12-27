@@ -982,3 +982,35 @@ export function buildPresetScenes(): ExperimentScene[] {
 
   return [aerodynamics, inclinedPlane, buoyancy, emAndSpring];
 }
+
+/** Creates a clean empty laboratory project ready for custom objects, imports, and regions. */
+export function createBlankScene(gravityY = -9.81): ExperimentScene {
+  return {
+    schemaVersion: "2.0.0-draft",
+    id: `blank_${Date.now()}`,
+    name: "Blank Project",
+    description: "Empty physics workspace. Use + Add (Shift+A) or Import 3D (Ctrl+I) to build your experiment.",
+    floorY: 0,
+    worldBoundsX: [-12, 12],
+    solverMode: "2d_xy_slice",
+    objects: [],
+    environments: [],
+    fields: [
+      {
+        id: "field_g_blank",
+        name: "Gravity",
+        kind: "gravity",
+        visible: true,
+        enabled: true,
+        isGlobal: true,
+        center: { x: 0, y: 4, z: 0 },
+        size: { x: 24, y: 16, z: 16 },
+        vector: { x: 0, y: Number.isFinite(gravityY) ? gravityY : -9.81, z: 0 },
+        distribution: "uniform",
+        strengthLabel: "m/s²",
+        color: "#ef4444",
+      },
+    ],
+    constraints: [],
+  };
+}
