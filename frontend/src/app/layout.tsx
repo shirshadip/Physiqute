@@ -16,6 +16,11 @@ export const metadata: Metadata = {
   title: "Physiqute — Interactive Physics Lab",
   description:
     "Cross-platform interactive physics simulation and virtual laboratory platform.",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
