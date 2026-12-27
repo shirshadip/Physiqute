@@ -211,10 +211,10 @@ export function Viewport2D({
       const toSY = (wy: number) => h / 2 - (safe(wy) - cam.cy) * cam.ppm;
 
       // Palette
-      const bg = isDark ? "#0a101d" : "#f9fbff";
-      const gridMajor = isDark ? "#1c2840" : "#dde5f0";
-      const gridMinor = isDark ? "#121b2e" : "#eef2f8";
-      const fgText = isDark ? "#e8eef9" : "#111827";
+      const bg = isDark ? "#111113" : "#f9fbff";
+      const gridMajor = isDark ? "#2f2f35" : "#dde5f0";
+      const gridMinor = isDark ? "#1d1d21" : "#eef2f8";
+      const fgText = isDark ? "#f4f4f5" : "#111827";
 
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);

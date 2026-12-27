@@ -85,7 +85,7 @@ export function SphViewport({ sphRef, playing, darkMode }: SphViewportProps) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isDark = darkRef.current;
-      ctx.fillStyle = isDark ? "#0a101d" : "#f9fbff";
+      ctx.fillStyle = isDark ? "#111113" : "#f9fbff";
       ctx.fillRect(0, 0, w, h);
 
       const spanX = sph.config.maxX - sph.config.minX + 1.2;

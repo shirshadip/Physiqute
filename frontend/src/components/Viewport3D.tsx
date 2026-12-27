@@ -877,7 +877,7 @@ function SceneContent({
 
   return (
     <>
-      <color attach="background" args={[darkMode ? "#0a101d" : "#eef3fa"]} />
+      <color attach="background" args={[darkMode ? "#111113" : "#eef3fa"]} />
       <ambientLight intensity={darkMode ? 0.58 : 0.8} />
       <directionalLight position={[8, 14, 9]} intensity={1.35} castShadow shadow-mapSize={[1024, 1024]} />
       <directionalLight position={[-6, 6, -5]} intensity={0.45} color="#7dd3fc" />
@@ -890,7 +890,7 @@ function SceneContent({
         onClick={() => onSelect(null)}
       >
         <planeGeometry args={[50, 50]} />
-        <meshStandardMaterial color={darkMode ? "#0f172a" : "#dbe4f0"} roughness={0.88} metalness={0.05} />
+        <meshStandardMaterial color={darkMode ? "#18181b" : "#dbe4f0"} roughness={0.88} metalness={0.05} />
       </mesh>
 
       {overlays.grid && (
@@ -899,10 +899,10 @@ function SceneContent({
           args={[30, 30]}
           cellSize={1}
           cellThickness={0.5}
-          cellColor={darkMode ? "#1e293b" : "#cbd5e1"}
+          cellColor={darkMode ? "#27272a" : "#cbd5e1"}
           sectionSize={5}
           sectionThickness={1}
-          sectionColor={darkMode ? "#334155" : "#94a3b8"}
+          sectionColor={darkMode ? "#3f3f46" : "#94a3b8"}
           fadeDistance={36}
           infiniteGrid
         />

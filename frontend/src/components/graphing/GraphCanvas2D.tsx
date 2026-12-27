@@ -64,7 +64,7 @@ export function GraphCanvas2D({
     const toSY = (y: number) => (1 - (y - vp.yMin) / ySpan) * h;
 
     // Background
-    ctx.fillStyle = darkMode ? "#090f1c" : "#ffffff";
+    ctx.fillStyle = darkMode ? "#111113" : "#ffffff";
     ctx.fillRect(0, 0, w, h);
 
     const niceStep = (span: number) => {
@@ -82,7 +82,7 @@ export function GraphCanvas2D({
 
     // 1. Grid lines
     if (settings.showGrid) {
-      ctx.strokeStyle = darkMode ? "#1b2740" : "#e5eaf2";
+      ctx.strokeStyle = darkMode ? "#27272a" : "#e5eaf2";
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let x = Math.ceil(vp.xMin / stepX) * stepX; x <= vp.xMax; x += stepX) {
@@ -102,7 +102,7 @@ export function GraphCanvas2D({
     if (settings.showAxes) {
       const x0 = toSX(0);
       const y0 = toSY(0);
-      ctx.strokeStyle = darkMode ? "#64748b" : "#475569";
+      ctx.strokeStyle = darkMode ? "#71717a" : "#475569";
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       if (y0 >= 0 && y0 <= h) {

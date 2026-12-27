@@ -187,7 +187,7 @@ export function GraphCanvas3D({
   return (
     <div className="relative w-full h-full bg-[var(--canvas-bg)] overflow-hidden">
       <Canvas camera={{ position: [9, 7.5, 10], fov: 45, near: 0.1, far: 250 }} dpr={[1, 2]}>
-        <color attach="background" args={[darkMode ? "#090f1c" : "#f1f5f9"]} />
+        <color attach="background" args={[darkMode ? "#111113" : "#f1f5f9"]} />
         <ambientLight intensity={darkMode ? 0.65 : 0.85} />
         <directionalLight position={[10, 14, 8]} intensity={1.15} />
         <directionalLight position={[-8, -6, -8]} intensity={0.45} color="#7dd3fc" />
@@ -197,10 +197,10 @@ export function GraphCanvas3D({
             args={[settings.range3D * 4, settings.range3D * 4]}
             cellSize={1}
             cellThickness={0.5}
-            cellColor={darkMode ? "#1e293b" : "#cbd5e1"}
+            cellColor={darkMode ? "#27272a" : "#cbd5e1"}
             sectionSize={5}
             sectionThickness={1}
-            sectionColor={darkMode ? "#334155" : "#94a3b8"}
+            sectionColor={darkMode ? "#3f3f46" : "#94a3b8"}
             fadeDistance={42}
             infiniteGrid
           />
