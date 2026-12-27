@@ -7,6 +7,12 @@ export type ShortcutActionId =
   | "gizmoMove"
   | "gizmoRotate"
   | "gizmoScale"
+  | "axisX"
+  | "axisY"
+  | "axisZ"
+  | "toggleSpace"
+  | "dropToFloor"
+  | "mirrorX"
   | "scaleUp"
   | "scaleDown"
   | "focusSelected"
@@ -47,6 +53,12 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   { id: "gizmoMove", action: "Move gizmo (translate)", scope: "Physics Lab 3D", defaultBinding: "G" },
   { id: "gizmoRotate", action: "Rotate gizmo", scope: "Physics Lab 3D", defaultBinding: "T" },
   { id: "gizmoScale", action: "Scale gizmo", scope: "Physics Lab 3D", defaultBinding: "S" },
+  { id: "axisX", action: "Lock transform to X axis (Shift+X = YZ plane)", scope: "Physics Lab 3D", defaultBinding: "X" },
+  { id: "axisY", action: "Lock transform to Y axis (Shift+Y = XZ plane)", scope: "Physics Lab 3D", defaultBinding: "Y" },
+  { id: "axisZ", action: "Lock transform to Z axis (Shift+Z = XY plane)", scope: "Physics Lab 3D", defaultBinding: "Z" },
+  { id: "toggleSpace", action: "Toggle World / Local transform space", scope: "Physics Lab 3D", defaultBinding: "L" },
+  { id: "dropToFloor", action: "Drop selected object onto floor", scope: "Physics Lab", defaultBinding: "End" },
+  { id: "mirrorX", action: "Mirror selected object across X=0", scope: "Physics Lab", defaultBinding: "Ctrl+M" },
   { id: "scaleUp", action: "Scale selected larger (×1.25)", scope: "Physics Lab", defaultBinding: "]" },
   { id: "scaleDown", action: "Scale selected smaller (×0.8)", scope: "Physics Lab", defaultBinding: "[" },
   { id: "focusSelected", action: "Focus camera on selected object", scope: "Physics Lab 3D", defaultBinding: "F" },

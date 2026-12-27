@@ -42,6 +42,57 @@ function isInSceneGraph(node: THREE.Object3D | null, root: THREE.Object3D): bool
   return false;
 }
 
+type GizmoMode = "translate" | "rotate" | "scale";
+export type AxisLock = "all" | "x" | "y" | "z" | "yz" | "xz" | "xy";
+export type TransformSpace = "world" | "local";
+type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom" | "focus";
+
+function axisFlags(lock: AxisLock): { showX: boolean; showY: boolean; showZ: boolean } {
+  return {
+    showX: lock === "all" || lock === "x" || lock === "xz" || lock === "xy",
+    showY: lock === "all" || lock === "y" || lock === "yz" || lock === "xy",
+    showZ: lock === "all" || lock === "z" || lock === "yz" || lock === "xz",
+  };
+}
+
+function AxisGuideLines({ pos, lock }: { pos: Vec3; lock: AxisLock }) {
+  const { showX, showY, showZ } = axisFlags(lock);
+  const geom = useMemo(() => {
+    const pts: number[] = [];
+    const cols: number[] = [];
+    const L = 80;
+    if (lock !== "all") {
+      if (showX) {
+        pts.push(-L, 0, 0, L, 0, 0);
+        cols.push(1, 0.25, 0.25, 1, 0.25, 0.25);
+      }
+      if (showY) {
+        pts.push(0, -L, 0, 0, L, 0);
+        cols.push(0.2, 0.9, 0.35, 0.2, 0.9, 0.35);
+      }
+      if (showZ) {
+        pts.push(0, 0, -L, 0, 0, L);
+        cols.push(0.25, 0.55, 1, 0.25, 0.55, 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    return g;
+  }, [lock, showX, showY, showZ]);
+
+  useEffect(() => {
+    return () => geom.dispose();
+  }, [geom]);
+
+  if (lock === "all") return null;
+  return (
+    <lineSegments position={[pos.x, pos.y, pos.z]} geometry={geom}>
+      <lineBasicMaterial vertexColors transparent opacity={0.85} depthTest={false} />
+    </lineSegments>
+  );
+}
+
 /**
  * Hardened wrapper around drei TransformControls that attaches/detaches
  * imperatively only after verifying the target is mounted in the live scene graph.
@@ -51,6 +102,8 @@ function SafeTransformControls({
   targetNode,
   sceneRoot,
   mode,
+  axisLock,
+  transformSpace,
   snapEnabled,
   onDragChange,
   onCommit,
@@ -58,12 +111,15 @@ function SafeTransformControls({
   targetNode: THREE.Object3D;
   sceneRoot: THREE.Scene;
   mode: GizmoMode;
+  axisLock: AxisLock;
+  transformSpace: TransformSpace;
   snapEnabled: boolean;
   onDragChange: (dragging: boolean) => void;
   onCommit: (node: THREE.Object3D) => void;
 }) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ctrlRef = useRef<any>(null);
+  const { showX, showY, showZ } = axisFlags(axisLock);
 
   useEffect(() => {
     const ctrl = ctrlRef.current;
@@ -108,6 +164,10 @@ function SafeTransformControls({
     <TransformControls
       ref={ctrlRef}
       mode={mode}
+      space={transformSpace}
+      showX={showX}
+      showY={showY}
+      showZ={showZ}
       translationSnap={snapEnabled ? 0.5 : null}
       rotationSnap={snapEnabled ? Math.PI / 12 : null}
       scaleSnap={snapEnabled ? 0.25 : null}
@@ -121,9 +181,6 @@ function SafeTransformControls({
     />
   );
 }
-
-type GizmoMode = "translate" | "rotate" | "scale";
-type CameraPreset = "iso" | "front" | "back" | "left" | "right" | "top" | "bottom" | "focus";
 
 export interface CommittedTransform {
   position: { x: number; y: number; z: number };
@@ -150,9 +207,15 @@ interface Viewport3DProps {
   sph3dCount: number;
   sph3dRef: React.MutableRefObject<SphFluid3D>;
   gizmoMode?: GizmoMode;
+  axisLock?: AxisLock;
+  transformSpace?: TransformSpace;
+  modalNumeric?: string;
   focusSeq?: number;
   rapierCmdRef?: React.MutableRefObject<RapierCommandHandle | null>;
   onGizmoModeChange?: (mode: GizmoMode) => void;
+  onAxisLockChange?: (lock: AxisLock) => void;
+  onTransformSpaceChange?: (space: TransformSpace) => void;
+  onDropToFloor?: () => void;
   onToggleOverlay?: (key: keyof OverlayFlags) => void;
   onOpenImport?: () => void;
   onDropFiles?: (files: FileList) => void;
@@ -562,6 +625,8 @@ function SceneContent({
   sph3dCount,
   sph3dRef,
   gizmoMode,
+  axisLock,
+  transformSpace,
   snapEnabled,
   camPreset,
   focusSeq,
@@ -584,6 +649,8 @@ function SceneContent({
   sph3dCount: number;
   sph3dRef: React.MutableRefObject<SphFluid3D>;
   gizmoMode: GizmoMode;
+  axisLock: AxisLock;
+  transformSpace: TransformSpace;
   snapEnabled: boolean;
   camPreset: { preset: CameraPreset; seq: number } | null;
   focusSeq: number;
@@ -931,13 +998,24 @@ function SceneContent({
       )}
 
       {activeTargetKey && targetEntry && targetEntry.key === activeTargetKey && selected && (
-        <SafeTransformControls
-          key={`${targetEntry.key}-${gizmoMode}`}
-          targetNode={targetEntry.node}
-          sceneRoot={threeScene}
-          mode={gizmoMode}
-          snapEnabled={snapEnabled}
-          onDragChange={setDraggingGizmo}
+        <>
+          <AxisGuideLines
+            pos={
+              selected.kind === "object"
+                ? uiScene.objects.find((o) => o.id === selected.id)?.physics.position ?? { x: 0, y: 0, z: 0 }
+                : uiScene.environments.find((e) => e.id === selected.id)?.center ?? { x: 0, y: 0, z: 0 }
+            }
+            lock={axisLock}
+          />
+          <SafeTransformControls
+            key={`${targetEntry.key}-${gizmoMode}-${axisLock}-${transformSpace}`}
+            targetNode={targetEntry.node}
+            sceneRoot={threeScene}
+            mode={gizmoMode}
+            axisLock={axisLock}
+            transformSpace={transformSpace}
+            snapEnabled={snapEnabled}
+            onDragChange={setDraggingGizmo}
           onCommit={(node) => {
             const p = node.position;
             const rot = node.rotation;
@@ -969,7 +1047,8 @@ function SceneContent({
               });
             }
           }}
-        />
+          />
+        </>
       )}
 
       <OrbitControls
@@ -987,10 +1066,16 @@ function SceneContent({
 export function Viewport3D(props: Viewport3DProps) {
   const [camType, setCamType] = useState<"perspective" | "orthographic">("perspective");
   const [localGizmo, setLocalGizmo] = useState<GizmoMode>("translate");
+  const [localAxisLock, setLocalAxisLock] = useState<AxisLock>("all");
+  const [localSpace, setLocalSpace] = useState<TransformSpace>("world");
   const [snapEnabled, setSnapEnabled] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const gizmoMode = props.gizmoMode ?? localGizmo;
   const setGizmoMode = props.onGizmoModeChange ?? setLocalGizmo;
+  const axisLock = props.axisLock ?? localAxisLock;
+  const setAxisLock = props.onAxisLockChange ?? setLocalAxisLock;
+  const transformSpace = props.transformSpace ?? localSpace;
+  const setTransformSpace = props.onTransformSpaceChange ?? setLocalSpace;
   const [camPreset, setCamPreset] = useState<{ preset: CameraPreset; seq: number } | null>(null);
   const [rapierReady, setRapierReady] = useState(false);
   const [gpuCaps, setGpuCaps] = useState<"WebGL2" | "WebGPU + WebGL2">("WebGL2");
@@ -1061,6 +1146,50 @@ export function Viewport3D(props: Viewport3DProps) {
           ))}
           <button
             type="button"
+            onClick={() => setTransformSpace(transformSpace === "world" ? "local" : "world")}
+            className={`px-2 py-1 rounded text-[10.5px] font-semibold border cursor-pointer whitespace-nowrap ${
+              transformSpace === "local"
+                ? "bg-purple-500/20 border-purple-400/60 text-purple-300"
+                : "bg-[var(--panel-alt)] border-[var(--border)] text-[var(--fg-muted)]"
+            }`}
+            title="Toggle World / Local transform space (L)"
+          >
+            {transformSpace === "local" ? "Local" : "World"}
+          </button>
+          <div className="flex items-center gap-0.5 rounded border border-[var(--border)] bg-[var(--panel-alt)] p-0.5 shrink-0">
+            {(
+              [
+                ["all", "XYZ", "text-[var(--fg)] bg-[var(--panel)]"],
+                ["x", "X", "text-red-400 bg-red-500/20"],
+                ["y", "Y", "text-emerald-400 bg-emerald-500/20"],
+                ["z", "Z", "text-blue-400 bg-blue-500/20"],
+              ] as const
+            ).map(([val, label, activeCls]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setAxisLock(axisLock === val && val !== "all" ? "all" : val)}
+                className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold cursor-pointer ${
+                  axisLock === val ? activeCls : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                }`}
+                title={val === "all" ? "Unlock all axes (Esc)" : `Lock to ${label} axis (${label} key, Shift+${label} = plane)`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {props.onDropToFloor && (
+            <button
+              type="button"
+              onClick={props.onDropToFloor}
+              className="px-2 py-1 rounded text-[10.5px] font-semibold border bg-[var(--panel-alt)] border-[var(--border)] text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer whitespace-nowrap"
+              title="Drop selected object onto floor (End)"
+            >
+              Drop
+            </button>
+          )}
+          <button
+            type="button"
             onClick={() => setSnapEnabled((v) => !v)}
             className={`px-2 py-1 rounded text-[10.5px] font-semibold border cursor-pointer whitespace-nowrap ${
               snapEnabled
@@ -1123,6 +1252,26 @@ export function Viewport3D(props: Viewport3DProps) {
             </div>
           </div>
         )}
+        {(axisLock !== "all" || Boolean(props.modalNumeric)) && (
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--panel)]/92 backdrop-blur-sm font-mono text-[11px] flex items-center gap-2 shadow-lg">
+            <span className="uppercase text-[var(--fg-muted)]">{gizmoMode}</span>
+            <span
+              className={
+                axisLock === "x" || axisLock === "yz"
+                  ? "text-red-400 font-bold"
+                  : axisLock === "y" || axisLock === "xz"
+                    ? "text-emerald-400 font-bold"
+                    : "text-blue-400 font-bold"
+              }
+            >
+              {axisLock === "all" ? "ALL" : axisLock.length === 1 ? `${axisLock.toUpperCase()}-AXIS` : `${axisLock.toUpperCase()}-PLANE`}
+            </span>
+            <span className="text-[var(--accent)] font-bold">
+              {props.modalNumeric ? `${props.modalNumeric}_` : "type # + Enter"}
+            </span>
+            <span className="hidden sm:inline text-[10px] text-[var(--fg-muted)]">[Arrows / [ ] / Esc]</span>
+          </div>
+        )}
         <ErrorBoundary>
           <Canvas
             shadows
@@ -1153,6 +1302,8 @@ export function Viewport3D(props: Viewport3DProps) {
             sph3dCount={props.sph3dCount}
             sph3dRef={props.sph3dRef}
             gizmoMode={gizmoMode}
+            axisLock={axisLock}
+            transformSpace={transformSpace}
             snapEnabled={snapEnabled}
             camPreset={camPreset}
             focusSeq={props.focusSeq ?? 0}

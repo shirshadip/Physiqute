@@ -55,6 +55,13 @@ describe("Keyboard Shortcut Engine", () => {
     expect(matchesShortcut(fakeKeyEvent({ key: "f", code: "KeyF" }), "F")).toBe(true);
     expect(matchesShortcut(fakeKeyEvent({ key: "h", code: "KeyH" }), "H")).toBe(true);
     expect(matchesShortcut(fakeKeyEvent({ key: "h", code: "KeyH", altKey: true }), "Alt+H")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "x", code: "KeyX" }), "X")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "y", code: "KeyY" }), "Y")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "z", code: "KeyZ" }), "Z")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "l", code: "KeyL" }), "L")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "End", code: "End" }), "End")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "m", code: "KeyM", ctrlKey: true }), "Ctrl+M")).toBe(true);
+    expect(matchesShortcut(fakeKeyEvent({ key: "i", code: "KeyI", ctrlKey: true }), "Ctrl+I")).toBe(true);
   });
 
   test("default bindings have zero conflicts and conflict detection catches duplicates", () => {

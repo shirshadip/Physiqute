@@ -93,7 +93,7 @@ import { SphViewport } from "./SphViewport";
 import { TelemetryGraphs } from "./TelemetryGraphs";
 import { Button } from "./ui/button";
 import { Viewport2D, type OverlayFlags } from "./Viewport2D";
-import type { RapierCommandHandle } from "./Viewport3D";
+import type { AxisLock, RapierCommandHandle, TransformSpace } from "./Viewport3D";
 
 const Viewport3D = dynamic(
   () => import("./Viewport3D").then((m) => m.Viewport3D),
@@ -115,6 +115,9 @@ export function PhysiquteStudio() {
   const [darkMode, setDarkMode] = useState(true);
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [gizmoMode, setGizmoMode] = useState<"translate" | "rotate" | "scale">("translate");
+  const [axisLock, setAxisLock] = useState<AxisLock>("all");
+  const [transformSpace, setTransformSpace] = useState<TransformSpace>("world");
+  const [modalNumeric, setModalNumeric] = useState("");
   const [sceneId, setSceneId] = useState(presets[0].id);
   const [sceneVersion, setSceneVersion] = useState(0);
   const [uiScene, setUiScene] = useState<ExperimentScene>(() => cloneScene(presets[0]));
@@ -771,7 +774,11 @@ export function PhysiquteStudio() {
   );
 
   const handleScaleSelected = useCallback(
-    (factor: number) => {
+    (factor: number, overrideLock?: AxisLock) => {
+      const lock = overrideLock ?? axisLock;
+      const sxOn = lock === "all" || lock === "x" || lock === "xz" || lock === "xy";
+      const syOn = lock === "all" || lock === "y" || lock === "yz" || lock === "xy";
+      const szOn = lock === "all" || lock === "z" || lock === "yz" || lock === "xz";
       const objIds = getActiveObjectIds();
       if (objIds.length > 0) {
         const idSet = new Set(objIds);
@@ -780,18 +787,19 @@ export function PhysiquteStudio() {
           (d) => {
             for (const o of d.objects) {
               if (!idSet.has(o.id)) continue;
-              const nx = +Math.max(0.1, Math.min(25, o.transform.scale.x * factor)).toFixed(2);
-              const ny = +Math.max(0.1, Math.min(25, o.transform.scale.y * factor)).toFixed(2);
-              const nz = +Math.max(0.1, Math.min(25, o.transform.scale.z * factor)).toFixed(2);
+              const nx = sxOn ? +Math.max(0.1, Math.min(25, o.transform.scale.x * factor)).toFixed(2) : o.transform.scale.x;
+              const ny = syOn ? +Math.max(0.1, Math.min(25, o.transform.scale.y * factor)).toFixed(2) : o.transform.scale.y;
+              const nz = szOn ? +Math.max(0.1, Math.min(25, o.transform.scale.z * factor)).toFixed(2) : o.transform.scale.z;
               o.transform.scale = { x: nx, y: ny, z: nz };
-              latest = nx;
+              latest = sxOn ? nx : syOn ? ny : nz;
             }
           },
           true,
           true,
           true
         );
-        flashShortcut(`Scale ${latest.toFixed(2)}×`);
+        const tag = lock === "all" ? "" : ` (${lock.toUpperCase()})`;
+        flashShortcut(`Scale${tag} ${latest.toFixed(2)}×`);
         return;
       }
       if (selected?.kind === "environment") {
@@ -801,21 +809,110 @@ export function PhysiquteStudio() {
             const env = d.environments.find((e) => e.id === selected.id);
             if (env) {
               env.size = {
-                x: +Math.max(0.4, Math.min(50, env.size.x * factor)).toFixed(2),
-                y: +Math.max(0.4, Math.min(50, env.size.y * factor)).toFixed(2),
-                z: +Math.max(0.4, Math.min(50, env.size.z * factor)).toFixed(2),
+                x: sxOn ? +Math.max(0.4, Math.min(50, env.size.x * factor)).toFixed(2) : env.size.x,
+                y: syOn ? +Math.max(0.4, Math.min(50, env.size.y * factor)).toFixed(2) : env.size.y,
+                z: szOn ? +Math.max(0.4, Math.min(50, env.size.z * factor)).toFixed(2) : env.size.z,
               };
-              latest = env.size.x;
+              latest = sxOn ? env.size.x : syOn ? env.size.y : env.size.z;
             }
           },
           true,
           true,
           false
         );
-        flashShortcut(`Region width ${latest.toFixed(1)}m`);
+        flashShortcut(`Region size ${latest.toFixed(1)}m`);
       }
     },
-    [getActiveObjectIds, selected, mutateScene, flashShortcut]
+    [axisLock, getActiveObjectIds, selected, mutateScene, flashShortcut]
+  );
+
+  const handleDropToFloor = useCallback(() => {
+    const objIds = getActiveObjectIds();
+    if (objIds.length === 0) return;
+    const idSet = new Set(objIds);
+    mutateScene(
+      (d) => {
+        for (const o of d.objects) {
+          if (!idSet.has(o.id)) continue;
+          const halfH =
+            ((o.asset?.boundingSize.y ?? o.dimensions.height) * 0.5) *
+            Math.max(0.1, o.transform.scale.y);
+          const ny = +(d.floorY + halfH).toFixed(3);
+          o.transform.position = { ...o.transform.position, y: ny };
+          o.physics.position = { ...o.physics.position, y: ny };
+          o.physics.velocity = { x: 0, y: 0, z: 0 };
+        }
+      },
+      true,
+      true,
+      true
+    );
+    flashShortcut("Dropped onto floor (End)");
+  }, [getActiveObjectIds, mutateScene, flashShortcut]);
+
+  const handleMirrorX = useCallback(() => {
+    const objIds = getActiveObjectIds();
+    if (objIds.length === 0) return;
+    const idSet = new Set(objIds);
+    mutateScene(
+      (d) => {
+        for (const o of d.objects) {
+          if (!idSet.has(o.id)) continue;
+          const nx = +(-o.transform.position.x).toFixed(2);
+          o.transform.position = { ...o.transform.position, x: nx };
+          o.physics.position = { ...o.physics.position, x: nx };
+          o.transform.rotationDeg = {
+            ...o.transform.rotationDeg,
+            y: +(-o.transform.rotationDeg.y).toFixed(1),
+            z: +(-o.transform.rotationDeg.z).toFixed(1),
+          };
+        }
+      },
+      true,
+      true,
+      true
+    );
+    flashShortcut("Mirrored across X=0 (Ctrl+M)");
+  }, [getActiveObjectIds, mutateScene, flashShortcut]);
+
+  const applyModalNumeric = useCallback(
+    (numVal: number) => {
+      if (!Number.isFinite(numVal)) return;
+      const sxOn = axisLock === "all" || axisLock === "x" || axisLock === "xz" || axisLock === "xy";
+      const syOn = axisLock === "all" || axisLock === "y" || axisLock === "yz" || axisLock === "xy";
+      const szOn = axisLock === "all" || axisLock === "z" || axisLock === "yz" || axisLock === "xz";
+      if (gizmoMode === "translate") {
+        handleMoveSelected(
+          sxOn && axisLock !== "all" ? numVal : 0,
+          syOn && axisLock !== "all" ? numVal : 0,
+          szOn && axisLock !== "all" ? numVal : 0
+        );
+      } else if (gizmoMode === "scale") {
+        handleScaleSelected(Math.max(0.05, Math.abs(numVal)), axisLock);
+      } else {
+        const objIds = getActiveObjectIds();
+        if (objIds.length > 0) {
+          const idSet = new Set(objIds);
+          mutateScene(
+            (d) => {
+              for (const o of d.objects) {
+                if (!idSet.has(o.id)) continue;
+                o.transform.rotationDeg = {
+                  x: +(o.transform.rotationDeg.x + (axisLock === "x" ? numVal : 0)).toFixed(1),
+                  y: +(o.transform.rotationDeg.y + (axisLock === "y" ? numVal : 0)).toFixed(1),
+                  z: +(o.transform.rotationDeg.z + (axisLock === "z" || axisLock === "all" ? numVal : 0)).toFixed(1),
+                };
+              }
+            },
+            true,
+            true,
+            true
+          );
+          flashShortcut(`Rotated ${numVal}° (${axisLock.toUpperCase()})`);
+        }
+      }
+    },
+    [axisLock, gizmoMode, handleMoveSelected, handleScaleSelected, getActiveObjectIds, mutateScene, flashShortcut]
   );
 
   const handleHideSelected = useCallback(() => {
@@ -896,6 +993,15 @@ export function PhysiquteStudio() {
       const binds = activeSettings.shortcuts ?? DEFAULT_SHORTCUT_BINDINGS;
 
       if (matchesShortcut(e, binds.closeModal) || e.key === "Escape") {
+        if (modalNumeric) {
+          setModalNumeric("");
+          return;
+        }
+        if (axisLock !== "all" && !projectsOpen && !shortcutsOpen && !addMenuOpen && !importOpen) {
+          setAxisLock("all");
+          flashShortcut("Axis unlocked (XYZ)");
+          return;
+        }
         setProjectsOpen(false);
         setShortcutsOpen(false);
         setAddMenuOpen(false);
@@ -926,7 +1032,66 @@ export function PhysiquteStudio() {
 
       if (typing) return;
 
-      // Blender-style Arrow keys to nudge selected object(s) / region (Shift = fine 0.1m, Alt+Up/Down = Z depth)
+      // Blender modal numeric input when an axis is locked (e.g. G -> X -> 2 -> Enter)
+      if (axisLock !== "all" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (/^[0-9-]$/.test(e.key) || (e.key === "." && !modalNumeric.includes("."))) {
+          e.preventDefault();
+          e.stopPropagation();
+          setModalNumeric((prev) => `${prev}${e.key}`);
+          return;
+        }
+        if (e.key === "Backspace" && modalNumeric.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          setModalNumeric((prev) => prev.slice(0, -1));
+          return;
+        }
+        if (e.key === "Enter" && modalNumeric.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          const parsed = parseFloat(modalNumeric);
+          setModalNumeric("");
+          if (Number.isFinite(parsed)) applyModalNumeric(parsed);
+          return;
+        }
+      }
+
+      // Blender Shift+X / Shift+Y / Shift+Z planar locks (exclude X/Y/Z axis!)
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const lk = e.key.toLowerCase();
+        if (lk === "x") {
+          e.preventDefault();
+          e.stopPropagation();
+          setAxisLock((prev) => {
+            const next = prev === "yz" ? "all" : "yz";
+            flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Plane Lock: YZ (exclude X)");
+            return next;
+          });
+          return;
+        }
+        if (lk === "y") {
+          e.preventDefault();
+          e.stopPropagation();
+          setAxisLock((prev) => {
+            const next = prev === "xz" ? "all" : "xz";
+            flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Plane Lock: XZ (exclude Y)");
+            return next;
+          });
+          return;
+        }
+        if (lk === "z") {
+          e.preventDefault();
+          e.stopPropagation();
+          setAxisLock((prev) => {
+            const next = prev === "xy" ? "all" : "xy";
+            flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Plane Lock: XY (exclude Z)");
+            return next;
+          });
+          return;
+        }
+      }
+
+      // Blender-style Arrow keys respecting active axisLock (Shift = fine 0.1m, Alt+Up/Down = Z depth)
       if (
         e.key === "ArrowLeft" ||
         e.key === "ArrowRight" ||
@@ -937,7 +1102,11 @@ export function PhysiquteStudio() {
           e.preventDefault();
           e.stopPropagation();
           const step = e.shiftKey ? 0.1 : 0.5;
-          if (e.key === "ArrowLeft") handleMoveSelected(-step, 0, 0);
+          const dir = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : -1;
+          if (axisLock === "x") handleMoveSelected(dir * step, 0, 0);
+          else if (axisLock === "y") handleMoveSelected(0, dir * step, 0);
+          else if (axisLock === "z") handleMoveSelected(0, 0, dir * step);
+          else if (e.key === "ArrowLeft") handleMoveSelected(-step, 0, 0);
           else if (e.key === "ArrowRight") handleMoveSelected(step, 0, 0);
           else if (e.key === "ArrowUp") {
             if (e.altKey && viewMode === "3d") handleMoveSelected(0, 0, -step);
@@ -1056,6 +1225,49 @@ export function PhysiquteStudio() {
         e.stopPropagation();
         setGizmoMode("scale");
         flashShortcut(`Scale Gizmo (${binds.gizmoScale})`);
+      } else if (matchesShortcut(e, binds.axisX)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setModalNumeric("");
+        setAxisLock((prev) => {
+          const next = prev === "x" ? "all" : "x";
+          flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Axis Lock: X (red)");
+          return next;
+        });
+      } else if (matchesShortcut(e, binds.axisY)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setModalNumeric("");
+        setAxisLock((prev) => {
+          const next = prev === "y" ? "all" : "y";
+          flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Axis Lock: Y (green)");
+          return next;
+        });
+      } else if (matchesShortcut(e, binds.axisZ)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setModalNumeric("");
+        setAxisLock((prev) => {
+          const next = prev === "z" ? "all" : "z";
+          flashShortcut(next === "all" ? "Axis unlocked (XYZ)" : "Axis Lock: Z (blue)");
+          return next;
+        });
+      } else if (matchesShortcut(e, binds.toggleSpace)) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTransformSpace((prev) => {
+          const next = prev === "world" ? "local" : "world";
+          flashShortcut(`Space: ${next.toUpperCase()} (${binds.toggleSpace})`);
+          return next;
+        });
+      } else if (matchesShortcut(e, binds.dropToFloor)) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleDropToFloor();
+      } else if (matchesShortcut(e, binds.mirrorX)) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleMirrorX();
       } else if (matchesShortcut(e, binds.scaleUp)) {
         e.preventDefault();
         e.stopPropagation();
@@ -1104,11 +1316,20 @@ export function PhysiquteStudio() {
     handleHideSelected,
     handleUnhideAll,
     handleResetTransform,
+    handleDropToFloor,
+    handleMirrorX,
+    applyModalNumeric,
     handleUndo,
     handleRedo,
     handleReset,
     handleStep,
     handleDeleteSelected,
+    axisLock,
+    modalNumeric,
+    projectsOpen,
+    shortcutsOpen,
+    addMenuOpen,
+    importOpen,
     selected,
     multiSelectedIds,
     viewMode,
@@ -1869,9 +2090,18 @@ export function PhysiquteStudio() {
                       sph3dCount={420}
                       sph3dRef={sph3dRef}
                       gizmoMode={gizmoMode}
+                      axisLock={axisLock}
+                      transformSpace={transformSpace}
+                      modalNumeric={modalNumeric}
                       focusSeq={focusSeq}
                       rapierCmdRef={rapierCmdRef}
                       onGizmoModeChange={setGizmoMode}
+                      onAxisLockChange={(lock) => {
+                        setModalNumeric("");
+                        setAxisLock(lock);
+                      }}
+                      onTransformSpaceChange={setTransformSpace}
+                      onDropToFloor={handleDropToFloor}
                       onToggleOverlay={toggleOverlay}
                       onOpenImport={() => setImportOpen(true)}
                       onDropFiles={(files) => void handleViewportDropFiles(files)}
