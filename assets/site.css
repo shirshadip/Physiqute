@@ -89,9 +89,14 @@ a:hover {
   text-decoration: none;
 }
 
-.brand-mark {
-  font-size: 1.25rem;
-  line-height: 1;
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .brand-badge {

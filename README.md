@@ -1,4 +1,8 @@
-# Physiqute
+<p align="center">
+  <img src="assets/logo.png" alt="Physiqute logo" width="96" height="96" />
+</p>
+
+<h1 align="center">Physiqute</h1>
 
 > **Working Title Notice:** *Physiqute* is the working name for this project and may be finalized or changed before the first public release.
 
