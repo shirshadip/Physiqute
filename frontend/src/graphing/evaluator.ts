@@ -4,7 +4,7 @@
  */
 
 import { derivative, parse, type EvalFunction, type MathNode } from "mathjs";
-import type { ExpressionKind, GraphDataTable } from "./types";
+import type { ExpressionKind, GraphDataTable, SliderParam } from "./types";
 
 const RESERVED_SYMBOLS = new Set([
   "x",
@@ -408,4 +408,41 @@ export function linearRegression(table: GraphDataTable): {
   }
   const rSquared = ssTot < 1e-12 ? 1 : 1 - ssRes / ssTot;
   return { slope, intercept, rSquared };
+}
+
+/**
+ * Synchronize slider list with the free variables across all active expressions:
+ * - Removes orphaned sliders (and stops their animations) once no expression references them.
+ * - Preserves existing slider ranges/values/playing states for variables still referenced.
+ * - Adds default sliders for newly introduced free variables.
+ */
+export function syncSlidersForExpressions(
+  expressions: Array<{ raw: string }>,
+  existingSliders: SliderParam[]
+): SliderParam[] {
+  const needed = new Set<string>();
+  for (const expr of expressions) {
+    const c = compileExpression(expr.raw);
+    for (const v of c.freeVars) needed.add(v);
+  }
+
+  const kept = existingSliders.filter((s) => needed.has(s.name));
+  const keptNames = new Set(kept.map((s) => s.name));
+  const added: SliderParam[] = [];
+  for (const name of needed) {
+    if (!keptNames.has(name)) {
+      added.push({
+        name,
+        value: name === "t" ? 0 : 1,
+        min: name === "t" ? 0 : -5,
+        max: name === "t" ? 10 : 5,
+        step: 0.1,
+        playing: false,
+        loop: true,
+        reverse: false,
+        speed: 1,
+      });
+    }
+  }
+  return added.length > 0 ? [...kept, ...added] : kept;
 }

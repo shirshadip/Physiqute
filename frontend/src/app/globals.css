@@ -31,6 +31,7 @@
 }
 
 @theme inline {
+  --breakpoint-xs: 22rem;
   --color-background: var(--bg);
   --color-foreground: var(--fg);
   --font-sans: var(--font-geist-sans);
@@ -71,6 +72,15 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--fg-muted);
+}
+
+/* Hide scrollbars cleanly on compact mobile pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Range sliders */

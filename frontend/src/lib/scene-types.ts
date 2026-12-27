@@ -9,6 +9,7 @@ export type GeometryKind =
   | "sphere"
   | "cylinder"
   | "cone"
+  | "capsule"
   | "plane"
   | "torus"
   | "wedge"
@@ -29,6 +30,69 @@ export type GeometryKind =
   | "magnet"
   | "circuit"
   | "custom_mesh";
+
+export type SupportedAssetFormat = "glb" | "gltf" | "obj" | "stl" | "fbx" | "ply";
+export type LengthUnit = "m" | "cm" | "mm" | "km" | "in" | "ft";
+export type BodyType =
+  | "dynamic"
+  | "static"
+  | "kinematic_position"
+  | "kinematic_velocity";
+export type ColliderShapeKind =
+  | "auto"
+  | "sphere"
+  | "box"
+  | "capsule"
+  | "cylinder"
+  | "convex_hull"
+  | "trimesh";
+
+export interface ColliderConfig {
+  id: string;
+  shape: ColliderShapeKind;
+  offset: Vec3;
+  rotationDeg: Vec3;
+  /** Full box extents (m) for box collider overrides */
+  size?: Vec3;
+  /** Radius (m) for sphere, capsule, cylinder */
+  radius?: number;
+  /** Half-height (m) for capsule, cylinder */
+  halfHeight?: number;
+  /** Collision membership bitmask (0..65535) */
+  collisionGroup: number;
+  /** Collision filter bitmask (0..65535) */
+  collisionMask: number;
+  /** Solver membership bitmask (0..65535) */
+  solverGroup: number;
+  /** Solver filter bitmask (0..65535) */
+  solverMask: number;
+  isSensor?: boolean;
+}
+
+export interface AssetRef {
+  assetId: string;
+  format: SupportedAssetFormat;
+  fileName: string;
+  fileSizeBytes: number;
+  meshCount: number;
+  triangleCount: number;
+  vertexCount: number;
+  materialCount: number;
+  textureCount: number;
+  boundingSize: Vec3;
+  boundingCenter: Vec3;
+  boundingRadius: number;
+  surfaceArea: number;
+  enclosedVolume: number | null;
+  volumeNote: string;
+  isManifoldApprox: boolean;
+  degenerateTriangles: number;
+  complexity: "low" | "medium" | "high" | "very_high";
+  animations: string[];
+  displayUnit: LengthUnit;
+  /** Scale multiplier applied on import to convert source file units to meters */
+  sourceUnitScale: number;
+}
 
 export type ObjectCategory =
   | "Basic Geometry"
@@ -65,19 +129,38 @@ export interface MaterialProps {
   dragCoefficient: number; // Cd
   thermalConductivity: number; // W/(m*K)
   refractiveIndex?: number;
+  /** Visual PBR overrides applied per instance without mutating shared cached materials */
+  roughness?: number; // 0..1
+  metalness?: number; // 0..1
+  opacity?: number; // 0..1
+  emissive?: string;
+  wireframe?: boolean;
+  overrideColor?: boolean;
 }
 
 export interface ObjectPhysics {
   enabled: boolean;
   isStatic: boolean;
+  bodyType?: BodyType;
   mass: number; // kg
   autoMassFromDensity: boolean;
+  massSource?: "user" | "calculated" | "estimated";
   charge: number; // C
   temperature: number; // K
   initialVelocity: Vec3;
+  linearDamping?: number;
+  angularDamping?: number;
+  gravityScale?: number;
+  canSleep?: boolean;
+  freezeTranslation?: { x: boolean; y: boolean; z: boolean };
+  freezeRotation?: { x: boolean; y: boolean; z: boolean };
+  centerOfMass?: Vec3;
+  continuousForce?: Vec3;
+  continuousTorque?: Vec3;
   // Live runtime state (separate from initialConditions in reset)
   position: Vec3;
   velocity: Vec3;
+  angularVelocity?: Vec3;
   acceleration: Vec3;
   rotationDeg: Vec3;
   angularVelocityZ: number;
@@ -91,6 +174,8 @@ export interface PhysicalObject {
   geometry: GeometryKind;
   visible: boolean;
   locked: boolean;
+  /** Optional parent object ID for hierarchical grouping */
+  parentId?: string | null;
   // Transform in shared 3D SI world (1 unit = 1 m; 2D view slices XY at z = 0)
   transform: {
     position: Vec3;
@@ -106,6 +191,12 @@ export interface PhysicalObject {
   };
   material: MaterialProps;
   physics: ObjectPhysics;
+  /** Imported 3D asset reference & extracted metadata */
+  asset?: AssetRef;
+  /** Separate collision shape definitions (multiple allowed for compound bodies) */
+  colliders?: ColliderConfig[];
+  /** Non-fatal warning regarding collider generation / mesh quality */
+  colliderWarning?: string;
   /** Optional custom metadata tag */
   notes?: string;
   /** Marks non-simulated showcase items in the 2D preview */
@@ -181,6 +272,8 @@ export interface ExperimentScene {
   environments: EnvironmentRegion[];
   fields: PhysicalField[];
   constraints: SpringConstraint[];
+  /** Metadata index of reusable imported assets referenced by this scene */
+  assetLibraryMeta?: AssetRef[];
 }
 
 export interface ForceBreakdown {

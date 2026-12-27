@@ -17,6 +17,8 @@ export interface OverlayFlags {
   regions: boolean;
   trails: boolean;
   labels: boolean;
+  colliders?: boolean;
+  com?: boolean;
 }
 
 interface Viewport2DProps {
