@@ -7,6 +7,13 @@
 
 ---
 
+## Phase 0.5 — Interactive 2D Studio Prototype *(Active in `frontend/`)*
+- **Status:** In Progress — built **without backend** using a 3D-first (`{ x, y, z }`) client-side model projected onto a 2D XY slice (`z = 0`).
+- **Deliverables:** Blender-inspired `+Add / Outliner`, `Viewport2D` with drag/pan/zoom/gizmos, `InspectorPanel`, `Expressions` area, physical objects + environment regions (`Air`, `Water`, `Vacuum`, `Wind`, `Thermal`) + physical fields (`Gravity`, `Electric`, `Magnetic`).
+- **Exit Criteria:** User validates UX and interactions before connecting the Three.js + R3F 3D viewport and Python `services/engine` backend.
+
+---
+
 ## Phase 1 — Foundation & Classical Mechanics MVP
 - **Goal:** Ship a usable, scientifically accurate 2D mechanics virtual lab end-to-end.
 - **Key Milestones:**

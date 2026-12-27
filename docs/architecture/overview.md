@@ -64,7 +64,8 @@ Initially, **the server is authoritative for all physics computation**:
 
 | Area | Phase 1 (Initial) | Later Phases |
 | :--- | :--- | :--- |
-| **Rendering** | 2D interactive Three.js orthographic canvas (WebGL) | Full 3D perspective labs, WebGPU backend |
+| **Rendering** | **3D-first data model** rendered initially as a **2D XY-slice** Blender-style viewport in `frontend/` | Full 3D perspective labs with **Three.js + React Three Fiber (R3F)** & WebGPU |
+| **Scene Entities** | Independent **Physical Objects**, **Environment Regions** (air, water, vacuum, wind, thermal), and **Physical Fields** (gravity, electric, magnetic) | Imported meshes (glTF), optical/circuit components, custom expression fields, true CFD solver plugin |
 | **Physics Domains** | Classical mechanics (kinematics, inclined planes, friction, springs, energy) | Rotation, gravitation, waves, fluids, thermodynamics, EM, circuits, optics, modern/nuclear |
 | **Execution** | Server-primary Python (`FastAPI` + worker pool) | Optional client-side WASM/Rust or local Tauri Python sidecar |
 | **Queue** | PostgreSQL `FOR UPDATE SKIP LOCKED` job table | Redis/BullMQ or dedicated broker only if queue contention appears |

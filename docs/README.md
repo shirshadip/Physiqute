@@ -40,6 +40,7 @@ All documents here reflect the **Phase 0 architecture and planning baseline**. N
 
 ### Architecture (`architecture/`)
 - [overview.md](architecture/overview.md) — Goals, principles, architectural style, and phase boundaries.
+- [3d-scene-and-environment-architecture.md](architecture/3d-scene-and-environment-architecture.md) — 3D-first Blender-inspired object system, environment regions, physical fields, and airflow vs. CFD.
 - [system-architecture.md](architecture/system-architecture.md) — Component boundaries, responsibilities, and communication diagrams.
 - [frontend-architecture.md](architecture/frontend-architecture.md) — Next.js, React, Three.js, workspace layout, state management, and PWA.
 - [backend-architecture.md](architecture/backend-architecture.md) — Bun + Hono modular monolith, modules, job queue, and API boundaries.

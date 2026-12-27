@@ -37,7 +37,7 @@
   - [MIT License](LICENSE)
 - **Full Documentation Hub:** [docs/README.md](docs/README.md)
 - **Architecture (`docs/architecture/`)**
-  - [Overview](docs/architecture/overview.md) · [System](docs/architecture/system-architecture.md) · [Frontend](docs/architecture/frontend-architecture.md) · [Backend](docs/architecture/backend-architecture.md) · [Android](docs/architecture/android-architecture.md) · [Scientific Engine](docs/architecture/scientific-engine-architecture.md) · [AI](docs/architecture/ai-architecture.md) · [Deployment](docs/architecture/deployment-architecture.md)
+  - [Overview](docs/architecture/overview.md) · [3D Scene & Environments](docs/architecture/3d-scene-and-environment-architecture.md) · [System](docs/architecture/system-architecture.md) · [Frontend](docs/architecture/frontend-architecture.md) · [Backend](docs/architecture/backend-architecture.md) · [Android](docs/architecture/android-architecture.md) · [Scientific Engine](docs/architecture/scientific-engine-architecture.md) · [AI](docs/architecture/ai-architecture.md) · [Deployment](docs/architecture/deployment-architecture.md)
 - **Design & Schemas (`docs/design/`)**
   - [System Design](docs/design/system-design.md) · [Scene Schema](docs/design/scene-schema.md) · [Experiment Schema](docs/design/experiment-schema.md) · [Database Design](docs/design/database-design.md) · [API Design](docs/design/api-design.md) · [Simulation Execution Flow](docs/design/simulation-execution-flow.md)
 - **Engineering (`docs/engineering/`)**
@@ -61,8 +61,8 @@ An open-source, cross-platform **interactive physics simulation and virtual labo
 
 | Component / Capability | Status |
 | :--- | :--- |
-| Architecture & technical documentation | **In Progress** (this phase) |
-| Platform-independent Experiment & Scene schemas | **Planned** |
+| Architecture & technical documentation | **In Progress** (updated for 3D-first Blender-style direction) |
+| Interactive 2D Studio Prototype (`frontend/`, 3D-first model) | **In Development** (client-side preview solver, no backend yet) |
 | Web application (`Next.js` + `Three.js`) | **Planned** |
 | Backend API & job orchestration (`Bun` + `Hono`) | **Planned** |
 | Python scientific engine (`NumPy`, `SciPy`, `SymPy`) | **Planned** |
@@ -211,7 +211,7 @@ See [Roadmap](docs/product/roadmap.md) for milestones and exit criteria.
 
 Start at [docs/README.md](docs/README.md) or jump straight to a section:
 
-- **Architecture:** [Overview](docs/architecture/overview.md) · [System](docs/architecture/system-architecture.md) · [Frontend](docs/architecture/frontend-architecture.md) · [Backend](docs/architecture/backend-architecture.md) · [Android](docs/architecture/android-architecture.md) · [Scientific Engine](docs/architecture/scientific-engine-architecture.md) · [AI](docs/architecture/ai-architecture.md) · [Deployment](docs/architecture/deployment-architecture.md)
+- **Architecture:** [Overview](docs/architecture/overview.md) · [3D Scene & Environments](docs/architecture/3d-scene-and-environment-architecture.md) · [System](docs/architecture/system-architecture.md) · [Frontend](docs/architecture/frontend-architecture.md) · [Backend](docs/architecture/backend-architecture.md) · [Android](docs/architecture/android-architecture.md) · [Scientific Engine](docs/architecture/scientific-engine-architecture.md) · [AI](docs/architecture/ai-architecture.md) · [Deployment](docs/architecture/deployment-architecture.md)
 - **Design & Schemas:** [System Design](docs/design/system-design.md) · [Scene Schema](docs/design/scene-schema.md) · [Experiment Schema](docs/design/experiment-schema.md) · [Database Design](docs/design/database-design.md) · [API Design](docs/design/api-design.md) · [Simulation Execution Flow](docs/design/simulation-execution-flow.md)
 - **Engineering:** [Technology Stack](docs/engineering/technology-stack.md) · [Repository Structure](docs/engineering/repository-structure.md) · [Coding Conventions](docs/engineering/coding-conventions.md) · [Testing Strategy](docs/engineering/testing-strategy.md) · [Performance Strategy](docs/engineering/performance-strategy.md) · [Security](docs/engineering/security.md)
 - **Scientific:** [Physics Domains](docs/scientific/physics-domain-architecture.md) · [Numerical Methods](docs/scientific/numerical-methods.md) · [Symbolic Math](docs/scientific/symbolic-mathematics.md) · [Units & Dimensions](docs/scientific/units-and-dimensional-analysis.md) · [Validation](docs/scientific/scientific-validation.md)

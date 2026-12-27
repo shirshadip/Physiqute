@@ -1,5 +1,15 @@
 # Product Vision
 
+## Central Product Direction
+
+**3D-first, Blender-inspired, general-purpose interactive physics simulation laboratory.**
+
+Every experiment exists in a **shared 3D world** where **physical objects** (basic geometry, mechanical, fluid, optical, electrical, custom), **environment regions** (air, water, vacuum, wind, thermal, custom), and **physical fields** (gravity, electric, magnetic) interact independently. **2D** is supported immediately as a simplified **XY-slice view (`z = 0`)** over the exact same 3D data model, enabling rapid prototyping before upgrading the viewport to **Three.js + React Three Fiber (R3F)**.
+
+See [3D Scene & Environment Architecture](../architecture/3d-scene-and-environment-architecture.md) for the 8 conceptual modules and the airflow-visualization vs. CFD distinction.
+
+---
+
 ## Mission
 
 Make rigorous, interactive physics accessible on every screen—combining the intuition of a visual sandbox, the precision of a scientific computing lab, and the guidance of a context-aware tutor.

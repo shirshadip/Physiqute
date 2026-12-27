@@ -15,6 +15,7 @@
       open: true,
       items: [
         { title: "Overview", path: "docs/architecture/overview.md" },
+        { title: "3D Scene & Environments", path: "docs/architecture/3d-scene-and-environment-architecture.md" },
         { title: "System Architecture", path: "docs/architecture/system-architecture.md" },
         { title: "Frontend Architecture", path: "docs/architecture/frontend-architecture.md" },
         { title: "Backend Architecture", path: "docs/architecture/backend-architecture.md" },

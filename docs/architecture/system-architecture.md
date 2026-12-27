@@ -81,7 +81,7 @@ flowchart TB
 
 | Component | Phase | Responsibility | Inputs | Outputs | Key Dependencies |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`apps/web`** | Initial | Workspace UI, Three.js canvas, equation panel, PWA caching, client-side editing | User interactions, REST JSON, SSE events, object URLs | Validated Experiment drafts, API requests | React, Next.js, Three.js, Zustand/TanStack Query, `packages/schema` |
+| **`frontend` (`apps/web`)** | Initial (Active) | Blender-inspired workspace UI, Outliner, +Add palette, 2D XY-slice viewport (moving to Three.js + React Three Fiber 3D), Inspector, Expressions panel | User interactions, REST JSON, SSE events, object URLs | Validated Experiment drafts, API requests | React, Next.js, Tailwind CSS, future Three.js + R3F |
 | **`apps/android`** | Phase 2 | Kotlin shell hosting `apps/web` in WebView; native bridges (auth storage, files, share, haptics) | Intents, JS bridge calls | Deep links, tokens, native file URIs | Android SDK, Kotlin Coroutines, EncryptedSharedPreferences |
 | **`apps/api`** | Initial | Modular monolith API, AuthN/AuthZ, CRUD, schema validation, job queue, caching, SSE, AI orchestration | HTTPS REST requests, internal worker callbacks | JSON responses, SSE streams, presigned URLs | Bun, Hono, Drizzle ORM, Zod, `packages/schema` |
 | **`services/engine`** | Initial | Authoritative numerical & symbolic physics computation in isolated Python workers | Canonical `Experiment` JSON, solver config, job ID | Compact summary JSON, step derivations (LaTeX), trajectory/field artifacts | Python 3.12+, FastAPI, Pydantic v2, NumPy, SciPy, SymPy, Pint |

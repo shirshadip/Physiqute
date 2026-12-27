@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Web Frontend** | Next.js (App Router) + React | Latest LTS | MIT | Initial |
 | **Language (Web/API)** | TypeScript (`strict: true`) | 5.x | Apache-2.0 | Initial |
-| **3D / 2D Rendering** | Three.js (WebGL; WebGPU-ready) | Latest stable | MIT | Initial |
+| **3D / 2D Rendering** | 2D XY-slice SVG viewport (Current) → Three.js + React Three Fiber (R3F) | Latest stable | MIT | Active / Planned |
 | **UI Styling** | Tailwind CSS + shadcn/ui | v4 / copy-owned | MIT | Initial |
 | **Math Rendering** | KaTeX | Latest stable | MIT | Initial |
 | **Client State** | Zustand + TanStack Query | Latest stable | MIT | Initial |

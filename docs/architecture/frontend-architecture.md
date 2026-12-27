@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | Framework | **Next.js (App Router)** | Mature SSR/RSC support, SEO for public experiment galleries, great TypeScript ergonomics |
 | UI Library | **React 19+ / TypeScript (strict)** | Component composition, strong ecosystem |
-| 2D / 3D Rendering | **Three.js** (WebGL initially) | Unified 2D (orthographic camera) and 3D (perspective camera) pipeline; WebGPU-ready abstraction via `WebGPURenderer` later |
+| 2D / 3D Rendering | **2D XY-slice viewport (Current) → Three.js + React Three Fiber (R3F)** | Unified 3D-first world (`{ x, y, z }`); WebGL initially, WebGPU-ready abstraction later |
 | Styling & Primitives | **Tailwind CSS + shadcn/ui** | Accessible, copy-owned components with zero runtime lock-in; easy theming |
 | Math Rendering | **KaTeX** | Fast, lightweight LaTeX rendering for equations and step-by-step derivations |
 | Charting | **ECharts** or **uPlot / Recharts** | Lightweight canvas charting for time-series (`x(t)`, `v(t)`, `E(t)`) without blocking React |
@@ -23,19 +23,18 @@ The laboratory workspace adapts cleanly between desktop (multi-pane) and mobile/
 
 ```text
 +-------------------------------------------------------------------------+
-| Top Bar: Project Title | Save Status | Undo/Redo | Share | Theme | User |
+| Top Bar: [Prism Logo] Physiqute | Preset Picker | Status | Theme Toggle |
 +---------------+-----------------------------------------+---------------+
 |               |                                         |               |
-|  Object &     |          Simulation Canvas              |  Properties   |
-|  Physics      |       (Three.js WebGL / 2D-3D)          |  Panel        |
-|  Toolbox      |   Grid | Vectors | Probes | Camera      |               |
-|  (Left Pane)  |                                         |  (Right Pane) |
-|               +-----------------------------------------+               |
-|               |  Experiment Controls: Run | Pause | Reset | Step | 1.0x |
-+---------------+-----------------------------------------+---------------+
-|        Equation & Mathematics Panel / Graphs / AI Tutor (Bottom)        |
-|   Symbolic Equations | Step-by-Step Derivation | Live Values | Plots    |
-+-------------------------------------------------------------------------+
+|  + Add &      |      Render Area / Simulation Area      |  Inspector    |
+|  Outliner     |   (2D XY Slice of Shared 3D World ->    |  Transform    |
+|  (Objects,    |   Future Three.js + React Three Fiber)  |  Material     |
+|  Environments,|   Regions · Fields · Vectors · Trails   |  Physics /    |
+|  Fields)      |   Drag Objects/Regions · Pan & Zoom     |  Env / Field  |
+|  (Full Height)+-----------------------------------------+---------------+
+|               |    Expressions Area: Force Breakdown | Active Regions   |
+|               |    & Fields | Equations | Telemetry strip               |
++---------------+---------------------------------------------------------+
 ```
 
 ### Workspace Component Responsibilities

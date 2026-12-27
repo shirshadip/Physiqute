@@ -22,9 +22,11 @@ The **Experiment Schema** is the canonical, versioned, platform-independent repr
 | `metadata` | object | Yes | Title, description, tags, difficulty, author/template ref |
 | `domain` | enum | Yes | Primary physics domain (`classical_mechanics`, `oscillations_waves`, `electrostatics`, `circuits`, `optics`, `thermodynamics`, `fluids`, etc.) |
 | `parameters` | array | Yes | Named user-editable quantities with value, SI unit, min/max bounds, and display label |
-| `environment` | object | Yes | Gravity vector, medium/fluid properties, ambient temperature/pressure, electric/magnetic fields |
-| `materials` | array | Yes | Reusable material definitions (density, static/kinetic friction, restitution, conductivity, optical index) |
-| `objects` | array | Yes | Physical bodies, surfaces, springs, ropes, pulleys, charges, magnets, light sources, fluid regions |
+| `materials` | array | Yes | Reusable material definitions (density, static/kinetic friction, restitution, drag coefficient `C_d`, thermal conductivity, optical index) |
+| `objects` | array | Yes | Physical bodies, surfaces, springs, ropes, pulleys, charges, magnets, light sources, custom shapes |
+| `environments` | array | Yes | Spatial simulation regions (`air`, `water`, `vacuum`, `wind`, `thermal`, `custom`) with priority overlap rules, density, pressure, temperature, viscosity, wind velocity |
+| `fields` | array | Yes | Global or bounded physical fields (`gravity`, `electric`, `magnetic`, `custom`) with strength, direction, and distribution |
+| `environment` | object | *Legacy v1* | Global ambient baseline (superseded by `environments[]` + `fields[]` in v2 3D-first model) |
 | `forces` | array | Yes | Explicit external or custom forces (constant, time-dependent, or position-dependent safe expressions) |
 | `constraints` | array | Yes | Surface contact, fixed joints, hinge/pin, rope tension, pulley couplings, inclined plane bindings |
 | `initialConditions` | object | Yes | Explicit initial state overrides (`position`, `orientation`, `velocity`, `angularVelocity`, `temperature`, `charge`) |

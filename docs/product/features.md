@@ -4,6 +4,16 @@ All features below are **Planned** (no application code exists yet).
 
 ---
 
+## Phase 0.5 / Current Interactive Frontend Prototype (`frontend/`)
+
+- **Blender-Style 4-Panel Studio** matching `UI.drawio`: full-height **+Add / Outliner** sidebar, center **Render / Simulation Area**, right **Inspector**, bottom **Expressions Area**.
+- **3D-First Data Model (`{ x, y, z }`) Rendered in 2D XY Slice (`z = 0`):** Direct drag-and-drop for objects, environment regions, and spring anchors; camera pan & zoom; X/Y selection gizmos.
+- **Multi-Entity Scene Composition:** Physical objects (cube, sphere, cylinder, cone, plane, torus, inclined wedge, spring mass, charge + catalog placeholders for mechanical/fluid/optical/electrical), **Environment Regions** (Air, Water, Vacuum, Wind, Thermal, Custom with priority override), and **Physical Fields** (Gravity, Electric, Magnetic `B_z`).
+- **4 Interactive Presets:** Sphere in Air + Wind + Gravity, Inclined Plane & Friction (30°), Water Buoyancy + Thermal Regions, Spring + E/B Fields.
+- **Live Client-Side Preview Solver:** Force breakdown (`Fg`, `Fd`, `Fb`, `Fe`, `Fm`, `Fs`, `N`, `f`, `Fnet`), overlapping region/field inspection, animated wind streamlines *(explicitly labeled as visual, not CFD)*.
+
+---
+
 ## Phase 1 — Initial MVP (Classical Mechanics & Core Lab)
 
 - **Simulation Canvas (2D via Three.js Orthographic):** Pan, zoom, grid, snap-to-grid, axes, object placement/selection, force/velocity/acceleration vector arrows, trajectory trail.

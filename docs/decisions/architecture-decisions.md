@@ -162,3 +162,18 @@
 - **Disadvantages:** One extra container to run/deploy (trivial via Docker Compose and single-region PaaS).
 - **Consequences:** `apps/web` communicates with `apps/api` exclusively through typed HTTP/SSE contracts.
 - **Revisit Conditions:** If maintainers strongly prefer a single-process deployment for Phase 1 experiments, Hono routes can optionally be mounted or proxied seamlessly under the same domain.
+
+---
+
+## ADR-013: 3D-First Blender-Inspired Scene with Environment Regions & Fields
+
+- **Status:** Accepted
+- **Context:** A general-purpose physics laboratory needs to simulate interactions across solid objects, invisible surrounding media (air, water, vacuum, wind, thermal zones), and force fields (gravity, electric, magnetic) in one shared coordinate space—not just isolated textbook widgets.
+- **Decision:** Adopt a **3D-first, Blender-inspired architecture** where every entity uses 3D SI coordinates (`{ x, y, z }`) and **Physical Objects**, **Environment Regions**, **Physical Fields**, and **Constraints/Simulation System** are separate entity types. Render **2D immediately as an XY-slice view (`z = 0`)** in `frontend/` and upgrade the 3D viewport to **Three.js + React Three Fiber (R3F)** progressively. Keep **visual airflow streamlines** explicitly separated from **true Computational Fluid Dynamics (CFD)** solvers.
+- **Alternatives:**
+  - *2D-only model first, rewrite for 3D later*: Forces breaking schema migrations and duplicates UI/physics logic.
+  - *Treat air/water as regular solid meshes*: Breaks priority overlap (e.g., vacuum inside air) and conflates visual rendering with medium physics.
+- **Advantages:** Clean extensibility from 2D XY slice to full 3D R3F; faithful representation of real physical environments; honest separation of simplified drag/streamlines vs. CFD.
+- **Disadvantages:** Slightly richer initial scene schema and UI inspector.
+- **Consequences:** All frontend prototype components in `frontend/src/lib/` store 3D `Vec3` state even while rendering in 2D.
+- **Revisit Conditions:** Only if a domain requires specialized non-Cartesian coordinates (handled via solver adapters inside `services/engine`).

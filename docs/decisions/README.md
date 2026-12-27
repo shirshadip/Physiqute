@@ -29,5 +29,6 @@ This directory records the significant technical and architectural decisions mad
 | [ADR-010](architecture-decisions.md#adr-010-authentication-recommendation-authjs-v5) | Authentication Recommendation: Auth.js (v5) | Recommended |
 | [ADR-011](architecture-decisions.md#adr-011-avoid-premature-microservices-modular-monolith--compute-service) | Avoid Premature Microservices | Accepted |
 | [ADR-012](architecture-decisions.md#adr-012-separate-bun--hono-api-service-alongside-nextjs) | Separate Bun + Hono API Service Alongside Next.js | Recommended |
+| [ADR-013](architecture-decisions.md#adr-013-3d-first-blender-inspired-scene-with-environment-regions--fields) | 3D-First Blender-Inspired Scene with Environment Regions & Fields | Accepted |
 
 Read all full records in [architecture-decisions.md](architecture-decisions.md).
