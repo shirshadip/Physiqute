@@ -1,5 +1,25 @@
 # Documentation Index
 
+<p>
+  <a href="../README.md">← Home (README)</a> ·
+  <a href="decisions/README.md">ADRs</a> ·
+  <a href="../CONTRIBUTING.md">Contributing</a> ·
+  <a href="../LICENSE">License (MIT)</a>
+</p>
+
+<details>
+<summary><strong>☰ Quick Jump Menu</strong></summary>
+
+- [Architecture](#architecture-architecture)
+- [Design & Schemas](#design--schemas-design)
+- [Engineering](#engineering-engineering)
+- [Scientific Computing](#scientific-computing-scientific)
+- [Product](#product-product)
+- [Infrastructure](#infrastructure-infrastructure)
+- [Decisions (ADRs)](#decisions-decisions)
+
+</details>
+
 Welcome to the technical documentation for **Physiqute** *(working title)*, a cross-platform interactive physics simulation and virtual laboratory platform.
 
 All documents here reflect the **Phase 0 architecture and planning baseline**. No application code or infrastructure has been deployed yet; planned capabilities and future extensions are clearly labeled as such.

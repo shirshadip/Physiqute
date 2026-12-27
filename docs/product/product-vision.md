@@ -29,7 +29,7 @@ The entire core platform will remain **free and open source**, runnable locally 
 - Python scientific computing engine
 - Public experiment templates
 
-**Recommended License:** **Apache-2.0** (compared with MIT in [Technology Stack](../engineering/technology-stack.md)—adds explicit patent grant for institutional adoption while staying fully open and permissive).
+**License:** **MIT** (see [`LICENSE`](../../LICENSE) and licensing notes in [Technology Stack](../engineering/technology-stack.md)).
 
 ### Future Optional Institutional Offerings
 No paywall is built into Phase 1. Later phases can sustain development via optional hosted/institutional value:

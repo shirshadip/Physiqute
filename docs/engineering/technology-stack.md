@@ -61,8 +61,10 @@
 
 ---
 
-## Licensing Discussion (MIT vs. Apache-2.0)
+## Licensing
 
-- **MIT**: Minimal, maximum simplicity, universally accepted.
-- **Apache-2.0 (Recommended)**: Equally permissive for open-source and commercial adoption, adds an **explicit patent grant** and contribution terms—valuable when schools, universities, and EdTech institutions adopt or contribute to the codebase.
-- **Dependency compatibility**: All core libraries (MIT, ISC, BSD-2/3, Apache-2.0, PSF, PostgreSQL) are fully compatible with both MIT and Apache-2.0 distribution.
+Physiqute is licensed under the **MIT License** (see [`LICENSE`](../../LICENSE)).
+
+- **MIT (Selected)**: Minimal, maximally permissive for open-source, educational, and commercial adoption.
+- **Apache-2.0 (Alternative Considered)**: Adds an explicit patent grant and formal contribution terms; MIT was chosen for simplicity.
+- **Dependency compatibility**: All core libraries (MIT, ISC, BSD-2/3, Apache-2.0, PSF, PostgreSQL) are fully compatible with MIT distribution.

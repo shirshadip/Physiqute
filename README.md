@@ -2,6 +2,53 @@
 
 > **Working Title Notice:** *Physiqute* is the working name for this project and may be finalized or changed before the first public release.
 
+<p align="center">
+  <a href="#development-status">Status</a> ·
+  <a href="#vision--goals">Vision</a> ·
+  <a href="#key-planned-features">Features</a> ·
+  <a href="#technology-stack-initial-direction">Stack</a> ·
+  <a href="#high-level-architecture">Architecture</a> ·
+  <a href="#planned-roadmap">Roadmap</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="LICENSE">License (MIT)</a>
+</p>
+
+<details>
+<summary><strong>☰ Navigation Menu (Click to expand all Docs &amp; Links)</strong></summary>
+
+<br>
+
+- **Project**
+  - [Overview & Status](#development-status)
+  - [Vision & Goals](#vision--goals)
+  - [Key Planned Features](#key-planned-features)
+  - [Supported Platforms](#supported-platforms)
+  - [Technology Stack](#technology-stack-initial-direction)
+  - [High-Level Architecture](#high-level-architecture)
+  - [Planned Repository Structure](#planned-repository-structure)
+  - [Planned Roadmap](#planned-roadmap)
+  - [Open-Source Philosophy](#open-source-philosophy)
+  - [Contributing Guidelines](CONTRIBUTING.md)
+  - [MIT License](LICENSE)
+- **Full Documentation Hub:** [docs/README.md](docs/README.md)
+- **Architecture (`docs/architecture/`)**
+  - [Overview](docs/architecture/overview.md) · [System](docs/architecture/system-architecture.md) · [Frontend](docs/architecture/frontend-architecture.md) · [Backend](docs/architecture/backend-architecture.md) · [Android](docs/architecture/android-architecture.md) · [Scientific Engine](docs/architecture/scientific-engine-architecture.md) · [AI](docs/architecture/ai-architecture.md) · [Deployment](docs/architecture/deployment-architecture.md)
+- **Design & Schemas (`docs/design/`)**
+  - [System Design](docs/design/system-design.md) · [Scene Schema](docs/design/scene-schema.md) · [Experiment Schema](docs/design/experiment-schema.md) · [Database Design](docs/design/database-design.md) · [API Design](docs/design/api-design.md) · [Simulation Execution Flow](docs/design/simulation-execution-flow.md)
+- **Engineering (`docs/engineering/`)**
+  - [Technology Stack](docs/engineering/technology-stack.md) · [Repository Structure](docs/engineering/repository-structure.md) · [Coding Conventions](docs/engineering/coding-conventions.md) · [Testing Strategy](docs/engineering/testing-strategy.md) · [Performance Strategy](docs/engineering/performance-strategy.md) · [Security](docs/engineering/security.md)
+- **Scientific Computing (`docs/scientific/`)**
+  - [Physics Domains](docs/scientific/physics-domain-architecture.md) · [Numerical Methods](docs/scientific/numerical-methods.md) · [Symbolic Math](docs/scientific/symbolic-mathematics.md) · [Units & Dimensions](docs/scientific/units-and-dimensional-analysis.md) · [Scientific Validation](docs/scientific/scientific-validation.md)
+- **Product (`docs/product/`)**
+  - [Vision](docs/product/product-vision.md) · [Features](docs/product/features.md) · [User Workflows](docs/product/user-workflows.md) · [Roadmap](docs/product/roadmap.md)
+- **Infrastructure (`docs/infrastructure/`)**
+  - [Development Environment](docs/infrastructure/development-environment.md) · [Deployment](docs/infrastructure/deployment.md) · [Database Operations](docs/infrastructure/database-operations.md) · [Monitoring](docs/infrastructure/monitoring.md)
+- **Decisions (`docs/decisions/`)**
+  - [ADR Index](docs/decisions/README.md) · [All Architecture Decisions](docs/decisions/architecture-decisions.md)
+
+</details>
+
 An open-source, cross-platform **interactive physics simulation and virtual laboratory platform** combining a 2D/3D sandbox, symbolic and numerical mathematics, structured experiment definitions, and an AI-assisted experiment generator.
 
 ---
@@ -178,7 +225,7 @@ The core platform—interactive sandbox, experiment schema, scientific engine, a
 
 ## Contributing
 
-Contributions to the architecture and documentation are welcome while Phase 0 is active. Before implementation begins:
+Contributions to the architecture and documentation are welcome while Phase 0 is active. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines. Before implementation begins:
 
 - Review the [Architecture Decision Records](docs/decisions/architecture-decisions.md).
 - Propose structural changes as new ADRs or PRs against `docs/`.
@@ -188,4 +235,14 @@ Contributions to the architecture and documentation are welcome while Phase 0 is
 
 ## License
 
-**TBD — Recommended: Apache-2.0** (see discussion of MIT vs Apache-2.0 and dependency license compatibility in [Product Vision](docs/product/product-vision.md) and [Technology Stack](docs/engineering/technology-stack.md)).
+Licensed under the [MIT License](LICENSE).
+
+---
+
+<p align="center">
+  <a href="#physiqute">↑ Back to Top</a> ·
+  <a href="docs/README.md">Documentation Hub</a> ·
+  <a href="docs/decisions/README.md">ADRs</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
