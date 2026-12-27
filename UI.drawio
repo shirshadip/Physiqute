@@ -1,0 +1,22 @@
+<mxfile host="65bd71144e">
+    <diagram id="rBiv3uSjKIu0B4FpWM0a" name="Page-1">
+        <mxGraphModel dx="340" dy="296" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" background="#ffffff" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="2" value="Render area / simulation area&amp;nbsp;" style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+                    <mxGeometry x="110" y="60" width="140" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="3" value="states , solid , spring or liquid these configurations&amp;nbsp;" style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+                    <mxGeometry x="240" y="60" width="50" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="4" value="expressions area&amp;nbsp;" style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+                    <mxGeometry x="110" y="170" width="180" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="5" value="Shapes&lt;br&gt;and&amp;nbsp;&lt;br&gt;more&amp;nbsp;&lt;br&gt;for physics rendering" style="whiteSpace=wrap;html=1;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="60" width="50" height="140" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
